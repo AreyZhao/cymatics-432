@@ -477,6 +477,22 @@
   .tech-hint{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:8px;line-height:1.5;color:rgba(255,245,220,.66);pointer-events:none;text-shadow:0 1px 3px #000;padding:0 4px 2px}
   .tech-float{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%) scale(.9);font-size:13px;font-weight:600;letter-spacing:.08em;color:#fff4cf;opacity:0;pointer-events:none;text-shadow:0 0 12px rgba(255,206,120,.9),0 2px 6px #000;transition:opacity .16s,transform .16s}
   .tech-float.on{opacity:1;transform:translate(-50%,-50%) scale(1.06)}
+  #twPanel{position:fixed;inset:0;z-index:89;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  #twPanel[hidden]{display:none}
+  .tw-card{width:min(94vw,420px);max-height:88vh;overflow:auto;background:rgba(12,16,22,.98);border:1px solid var(--stroke);border-radius:16px;padding:12px 14px 16px;color:var(--text)}
+  .tw-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .tw-head b{font-size:14px}
+  .tw-head button{background:none;border:0;color:#cfd8e3;font-size:16px;padding:4px 8px}
+  .tw-row{display:flex;align-items:center;gap:8px;margin:6px 0 10px;font-size:12px;color:#cfd8e3}
+  .tw-row select{flex:1;background:rgba(255,255,255,.06);border:1px solid var(--stroke);color:var(--text);border-radius:8px;padding:5px 6px;font-size:12px}
+  .tw-item{margin:9px 0}
+  .tw-item .tw-lab{display:flex;justify-content:space-between;font-size:11.5px;color:#b9c6d2;margin-bottom:3px}
+  .tw-item .tw-lab b{color:#ffe9b0;font-weight:600}
+  .tw-item input[type=range]{width:100%;height:20px;accent-color:#ffd682}
+  .tw-actions{display:flex;gap:8px;margin-top:12px}
+  .tw-actions button{flex:1;padding:8px 6px;border-radius:10px;border:1px solid var(--stroke);background:rgba(255,255,255,.08);color:var(--text);font-size:12px}
+  .tw-actions button.primary{background:rgba(255,214,130,.22);border-color:rgba(255,214,130,.5);color:#ffe9b0}
+  .tw-note{margin-top:9px;font-size:11px;line-height:1.6;color:#8fa3b0}
   #jpPanel{position:fixed;inset:0;z-index:88;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   #jpPanel[hidden]{display:none}
   .jp-card{width:min(94vw,430px);max-height:88vh;overflow:auto;background:rgba(12,16,22,.98);border:1px solid var(--stroke);border-radius:16px;padding:12px 14px 16px;color:var(--text)}
@@ -541,6 +557,18 @@
   <div>轻点画面 隐藏面板</div>
 </div>
 
+<div id="twPanel" hidden>
+  <div class="tw-card">
+    <div class="tw-head"><b>🎚 风格微调</b><button id="twClose" aria-label="关闭">✕</button></div>
+    <div class="tw-row"><label>风格</label><select id="twStyle"></select></div>
+    <div id="twSliders"></div>
+    <div class="tw-actions">
+      <button id="twPlay" class="primary">▶ 试听</button>
+      <button id="twReset">恢复默认</button>
+    </div>
+    <div class="tw-note" id="twNote">调整会立即保存，之后「换一首」就按这个参数生成。</div>
+  </div>
+</div>
 <div id="jpPanel" hidden>
   <div class="jp-card">
     <div class="jp-head"><b>简谱演奏</b><button id="jpClose" aria-label="关闭">✕</button></div>
@@ -4541,6 +4569,126 @@
     if (g.scale) { state.gsScale = g.scale; try { localStorage.setItem('cz_gsscale', g.scale); } catch (e) {} }
     toast('🎼 风格：' + st.icon + ' ' + st.name, 2000);
   }
+  /* ===== 风格微调：把生成参数暴露出来，用户可自行调 ===== */
+  var TWEAK_KEYS = ['bpm', 'liveliness', 'groove', 'arpChance', 'legato', 'swing', 'wave', 'waveCycles', 'percLayer', 'velScale'];
+  var TWEAK_SPECS = [
+    { key: 'bpm',        label: '速度 BPM',    min: 50,  max: 170, step: 1,    fmt: function (v) { return Math.round(v) + ' BPM'; } },
+    { key: 'liveliness', label: '灵动度',      min: 0.6, max: 2.0, step: 0.05, fmt: function (v) { return v.toFixed(2); } },
+    { key: 'groove',     label: '律动层',      min: 0,   max: 1.2, step: 0.05, fmt: function (v) { return v.toFixed(2); } },
+    { key: 'arpChance',  label: '琶音密度',    min: 0,   max: 0.9, step: 0.05, fmt: function (v) { return v.toFixed(2); } },
+    { key: 'legato',     label: '连奏（越大越黏）', min: 0.9, max: 1.15, step: 0.01, fmt: function (v) { return v.toFixed(2); } },
+    { key: 'swing',      label: '摇摆',        min: 0,   max: 0.12, step: 0.01, fmt: function (v) { return v.toFixed(2); } },
+    { key: 'wave',       label: '起伏幅度',    min: 0,   max: 1.6, step: 0.05, fmt: function (v) { return v.toFixed(2); } },
+    { key: 'waveCycles', label: '起伏次数',    min: 1,   max: 6,   step: 1,    fmt: function (v) { return Math.round(v); } },
+    { key: 'percLayer',  label: '打击层',      min: 0,   max: 1,   step: 1,    fmt: function (v) { return v >= 1 ? '开' : '关'; } },
+    { key: 'velScale',   label: '力度整体',    min: 0.7, max: 1.1, step: 0.02, fmt: function (v) { return v.toFixed(2); } }
+  ];
+  var STYLE_BASE = {};
+  (function () {
+    for (var i = 0; i < STYLES.length; i++) {
+      var st = STYLES[i], base = {};
+      for (var k = 0; k < TWEAK_KEYS.length; k++) base[TWEAK_KEYS[k]] = st[TWEAK_KEYS[k]];
+      base.bpmRange = st.bpmRange ? st.bpmRange.slice() : null;
+      STYLE_BASE[st.id] = base;
+    }
+  })();
+  var styleTweaks = {};
+  try { styleTweaks = JSON.parse(localStorage.getItem('cz_style_tweaks') || '{}') || {}; } catch (e) { styleTweaks = {}; }
+  function saveStyleTweaks() {
+    try { localStorage.setItem('cz_style_tweaks', JSON.stringify(styleTweaks)); } catch (e) {}
+  }
+  function applyStyleTweaks() {
+    for (var sid in styleTweaks) {
+      var st = styleById(sid), tw = styleTweaks[sid];
+      if (!st || !tw) continue;
+      for (var k in tw) {
+        if (TWEAK_KEYS.indexOf(k) >= 0) st[k] = tw[k];
+      }
+      /* BPM 单独处理：同时收窄速度区间，避免生成时被原来的范围拉回去 */
+      if (typeof tw.bpm === 'number') {
+        st.bpm = tw.bpm;
+        st.bpmRange = [Math.round(tw.bpm * 0.945), Math.round(tw.bpm * 1.055)];
+      }
+    }
+  }
+  function setStyleTweak(sid, key, value) {
+    if (!styleTweaks[sid]) styleTweaks[sid] = {};
+    styleTweaks[sid][key] = value;
+    if (key === 'bpm') styleTweaks[sid].bpmRange = [Math.round(value * 0.945), Math.round(value * 1.055)];
+    saveStyleTweaks();
+    applyStyleTweaks();
+  }
+  function resetStyleTweaks(sid) {
+    delete styleTweaks[sid];
+    saveStyleTweaks();
+    var st = styleById(sid), base = STYLE_BASE[sid];
+    if (st && base) for (var k in base) { if (base[k] !== null && base[k] !== undefined) st[k] = (k === 'bpmRange' ? base[k].slice() : base[k]); }
+  }
+
+  function renderTweakPanel() {
+    var sel = $('twStyle'), box = $('twSliders');
+    if (!sel || !box) return;
+    if (!sel.options.length) {
+      STYLES.forEach(function (st) {
+        var o = document.createElement('option');
+        o.value = st.id; o.textContent = st.icon + ' ' + st.name;
+        sel.appendChild(o);
+      });
+    }
+    var sid = sel.value || STYLES[0].id;
+    var st = styleById(sid);
+    box.innerHTML = '';
+    TWEAK_SPECS.forEach(function (sp) {
+      var cur = st[sp.key];
+      if (cur == null) cur = sp.min;
+      var wrap = document.createElement('div'); wrap.className = 'tw-item';
+      var lab = document.createElement('div'); lab.className = 'tw-lab';
+      lab.innerHTML = '<span>' + sp.label + '</span><b>' + sp.fmt(cur) + '</b>';
+      var input = document.createElement('input');
+      input.type = 'range';
+      input.min = sp.min; input.max = sp.max; input.step = sp.step;
+      input.value = cur;
+      input.addEventListener('input', function () {
+        var v = parseFloat(input.value);
+        setStyleTweak(sid, sp.key, v);
+        lab.querySelector('b').textContent = sp.fmt(v);
+      });
+      wrap.appendChild(lab); wrap.appendChild(input);
+      box.appendChild(wrap);
+    });
+  }
+  function openTweakPanel() {
+    var pnl = $('twPanel');
+    if (!pnl) return;
+    var sel = $('twStyle');
+    if (sel) {
+      var cur = (state.genStyle && state.genStyle !== 'auto') ? state.genStyle : 'aurora';
+      if (styleById(cur)) sel.value = cur;
+    }
+    pnl.hidden = false;
+    renderTweakPanel();
+  }
+  (function bindTweak() {
+    var pnl = $('twPanel');
+    if (!pnl) return;
+    $('twClose').addEventListener('click', function () { pnl.hidden = true; });
+    var sel = $('twStyle');
+    if (sel) sel.addEventListener('change', renderTweakPanel);
+    $('twReset').addEventListener('click', function () {
+      var sid = sel.value || STYLES[0].id;
+      resetStyleTweaks(sid);
+      renderTweakPanel();
+      toast('已恢复「' + styleById(sid).name + '」默认参数', 2200);
+    });
+    $('twPlay').addEventListener('click', function () {
+      var sid = sel.value || STYLES[0].id;
+      state.genStyle = sid;
+      pnl.hidden = true;
+      restartSeq();
+    });
+    window.__twOpen = openTweakPanel;
+  })();
+
   function styleById(id) {
     id = aliasStyleId(id);
     for (var i = 0; i < STYLES.length; i++) if (STYLES[i].id === id) return STYLES[i];
@@ -10646,6 +10794,10 @@
         d.textContent = text;
         body.appendChild(d);
       }
+      body.appendChild(mkItem('🎚', '风格微调', '速度 / 灵动度 / 律动 / 琶音…', function () {
+        closeSheet();
+        if (window.__twOpen) window.__twOpen();
+      }));
       sheetNote('演奏 / 记谱');
       body.appendChild(mkItem('🎼', '简谱演奏', '输入数字谱，用琵琶/古筝演奏', function () {
         closeSheet();
@@ -11509,6 +11661,7 @@
     else { state.instrument = 'piano'; markInstBtns('piano'); }
     var savedRec = localStorage.getItem('cz_recsecs');
     if (savedRec !== null) state.recSecs = parseInt(savedRec, 10) || 0;
+    applyStyleTweaks();
     var savedTune = localStorage.getItem('cz_tune432');
     if (savedTune === 'off' || savedTune === 'rate' || savedTune === 'keep') state.tune432 = savedTune;
     applyTheme(savedTheme, false);
