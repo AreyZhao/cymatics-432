@@ -6381,6 +6381,8 @@
   }
   function origSchedule(i, t, bus) {
     var tr = orig.transpose;
+    /* 摇摆：奇数步稍微拖后 */
+    if (orig.swing && (i % 2 === 1)) t += orig.swing * (60 / (orig.bpm || 90)) / 4;
     var lp = INST_PERF[orig.inst] || null;
     /* 天籁即兴不使用鼓/打击，避免"破鼓声"与疗愈节拍混淆 */
     if (i % 16 === 0) Audio.bass(t, 45 + tr, 0.8, bus);
@@ -6394,7 +6396,8 @@
       var sc = orig.scale || [0, 2, 4, 7, 9, 12];
       var leadInst = state.instOverride || orig.inst;
       var lineNote = orig.liveLine[i];
-      if (lineNote != null && Math.random() < 0.94) {
+      var liveProb = Math.min(0.99, 0.82 + 0.10 * (orig.liveliness || 1.2));
+      if (lineNote != null && Math.random() < liveProb) {
         Audio.note(lineNote, { when: t, vel: 0.75, wet: 0.45, inst: leadInst, bus: bus });
         ornamentizeLive(leadInst, t, lineNote, 0.7, bus);
         if (lp && lp.trem && Math.random() < lp.trem * 0.8) {
@@ -6454,9 +6457,15 @@
     orig.styleId = sid;
     orig.mood = styleById(sid).mood || '优美';
     orig.scale = sp.scale;
+    /* 套用「风格微调」：天籁也要跟着用户调的参数走 */
+    var tw0 = (typeof styleTweaks !== 'undefined' && styleTweaks[sid]) ? styleTweaks[sid] : {};
     orig.density = sp.density;
     orig.drums = sp.drums;
-    orig.bpm = sp.bpm;
+    orig.bpm = (tw0.bpm != null) ? tw0.bpm : sp.bpm;
+    orig.swing = tw0.swing || 0;
+    orig.liveliness = tw0.liveliness != null ? tw0.liveliness : 1.2;
+    orig.density = Math.max(0.08, Math.min(0.85,
+      sp.density * ((tw0.liveliness != null ? tw0.liveliness : 1.2) / 1.2)));
     orig.compInst = sp.comp;
     var leadPool = sp.leads || [sp.inst];
     orig.inst = (state.instrument && state.instrument !== 'musicbox') ? state.instrument : leadPool[Math.floor(Math.random() * leadPool.length)];
@@ -6483,7 +6492,7 @@
     orig.next = c.currentTime + 0.1;
     state.seqOn = true;
     state.mood = styleById(sid).mood || '优美';
-    state.currentPiece = { name: '天籁 · 即兴', styleId: sid, bpm: sp.bpm, tuning: 'A4=432Hz', tag: '天籁' };
+    state.currentPiece = { name: '天籁 · 即兴', styleId: sid, bpm: orig.bpm, tuning: 'A4=432Hz', tag: '天籁' };
     if (autoBtn) { autoBtn.textContent = '⏹ 停演'; autoBtn.classList.add('on'); }
     if (bpmTag) { bpmTag.hidden = false; bpmTag.textContent = sp.bpm + ' BPM'; }
     showNowTitle(state.currentPiece);
