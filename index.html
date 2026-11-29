@@ -1158,6 +1158,7 @@
    * 状态
    * ============================================================ */
   var state = {
+    chineseTone: true,        /* 琵琶/古筝用中国合成音色，而不是三味线/日本筝采样 */
     tune432: 'rate',          /* 放歌时的 432Hz 校准：off / rate（变速）/ keep（保速） */
     gsScale: 'penta',
     freq: 432,
@@ -1447,8 +1448,8 @@
 
     /* 拨弦乐器：噪声起音 + 分音衰减 + 琴体共鸣（比单一振荡器更接近真实琴弦） */
     var PLUCK_VOICE = {
-      pipa:    { hp: 150, body: 620, bodyGain: 5, gain: 0.30, parts: [[1, 0.55, 1.15, 'triangle'], [2.01, 0.16, 0.34, 'sine'], [3.03, 0.09, 0.20, 'sine'], [4.2, 0.04, 0.12, 'sine']], pick: 3400 },
-      guzheng: { hp: 110, body: 470, bodyGain: 5, gain: 0.28, parts: [[1, 0.52, 1.8, 'triangle'], [2.005, 0.15, 0.5, 'sine'], [3.01, 0.06, 0.3, 'sine'], [4.03, 0.035, 0.2, 'sine']], pick: 2800 },
+      pipa:    { hp: 210, body: 780, bodyGain: 7, gain: 0.34, parts: [[1, 0.5, 0.95, 'triangle'], [2.004, 0.22, 0.30, 'sine'], [3.01, 0.13, 0.18, 'sine'], [4.03, 0.08, 0.11, 'sine'], [5.02, 0.04, 0.07, 'sine']], pick: 4600 },
+      guzheng: { hp: 130, body: 560, bodyGain: 6, gain: 0.30, parts: [[1, 0.5, 1.5, 'triangle'], [2.006, 0.18, 0.42, 'sine'], [3.01, 0.09, 0.26, 'sine'], [4.02, 0.05, 0.18, 'sine']], pick: 3300 },
       guitar:  { hp: 85,  body: 235, bodyGain: 6, gain: 0.31, parts: [[1, 0.55, 1.6, 'triangle'], [2.004, 0.12, 0.45, 'sine'], [3.02, 0.05, 0.24, 'sine']], pick: 1800 },
       bass:    { hp: 55,  body: 135, bodyGain: 5, gain: 0.38, parts: [[1, 0.62, 1.7, 'sine'], [2.002, 0.10, 0.5, 'triangle'], [3.01, 0.04, 0.28, 'sine']], pick: 900 },
       harp:    { hp: 95,  body: 380, bodyGain: 4, gain: 0.26, parts: [[1, 0.5, 2.0, 'sine'], [2.003, 0.10, 0.6, 'triangle'], [3.01, 0.04, 0.32, 'sine']], pick: 2200 }
@@ -1603,7 +1604,7 @@
     }
 
     var sampleVoices = {};
-    var SUSTAIN_SAMPLE = { flute: 1, clarinet: 1, violin: 1, panflute: 1 };
+    var SUSTAIN_SAMPLE = { flute: 1, clarinet: 1, violin: 1, panflute: 1, piccolo: 1, recorder: 1, sax: 1, trumpet: 1 };
     function playSample(inst, c, f, t, vel, out, short, holdDur) {
       var cache = sampleCache[inst];
       if (!cache || !cache.length) return false;
@@ -1679,7 +1680,12 @@
       out.gain.value = INST_TRIM[inst] || 1;
       var SAMPLE_ALIAS = { bianzhong: 'bell', piccolo: 'flute', recorder: 'flute', lyre: 'harp', flowzither: 'guzheng' };
       var sKey = SAMPLE_ALIAS[inst] || inst;
-      var holdDur = opts.dur ? Math.min(3.0, Math.max(0, opts.dur)) : 0;
+      var holdDur = opts.dur ? Math.min(8.0, Math.max(0, opts.dur)) : 0;
+      var CHINESE_SYNTH = { pipa: 1, guzheng: 1 };
+      if (CHINESE_SYNTH[inst] && state.chineseTone && PLUCK_VOICE[inst]) {
+        pluckVoice(c, inst, f, t, vel, out, R);
+        return;
+      }
       if (SAMPLE_BANK[sKey]) {
         loadSample(sKey, c);
         if (playSample(sKey, c, f, t, vel, out, opts.short, holdDur)) {
@@ -4882,6 +4888,8 @@
     melody = shapeMelody(melody, scale, root, 24);
     melody = applyExpression(melody, phases, style.bpm || 88);
     melody = withDurations(melody, style);
+    melody = articulate(melody, { inst: inst, rnd: rnd, scale: scale, root: root, OCT: 24, bpm: style.bpm, style: style });
+    melody = withDurations(melody, style);
     if (rnd() < (style.arpChance || 0.3) * (style.liveliness || 1)) {
       for (var ae = 0; ae < chords.length; ae++) {
         var ce2 = chords[ae];
@@ -5141,6 +5149,58 @@
   }
 
   /* 段落起伏：不是从头到尾一个音量一个音区，要有 A/B 对比、副旋律、渐强与收尾 */
+  /* 吹奏/拉弦：一个音可以很短也可以很长，急时一秒五个音以上，慢时五秒以上 */
+  var SUSTAIN_FAM = { flute: 1, clarinet: 1, violin: 1, panflute: 1, piccolo: 1, recorder: 1, sax: 1, trumpet: 1 };
+  function articulate(mel, ctx) {
+    if (!mel || mel.length < 8) return mel;
+    var inst = ctx.inst, rnd = ctx.rnd, scale = ctx.scale || [0, 2, 4, 5, 7, 9, 11];
+    var sl = scale.length, isSus = !!SUSTAIN_FAM[inst];
+    if (!isSus) return mel;
+    var beat = 60 / Math.max(40, ctx.bpm || 90);
+    var m = mel.slice().sort(function (a, b) { return a.t - b.t; });
+
+    /* --- 长音：在段落交界处把一个音拉长到 3–7 秒，并清掉覆盖范围内的音 --- */
+    var longCount = 0, maxLong = Math.max(2, Math.round(m.length / 40));
+    for (var li = 4; li < m.length - 4 && longCount < maxLong; li++) {
+      var ln = m[li];
+      if (ln.tech) continue;
+      if ((ln.t % 8) > 0.4 && (ln.t % 4) > 0.3) continue;      /* 只在乐句头附近 */
+      if (rnd() > 0.55) continue;
+      var wantSec = 3 + rnd() * 4;                              /* 3–7 秒 */
+      var lenBeats = Math.min(12, wantSec / beat);
+      /* 清掉会被长音盖住的后续音 */
+      for (var lj = li + 1; lj < m.length; lj++) {
+        if (m[lj].t >= ln.t + lenBeats - 0.25) break;
+        m[lj].t = -1;
+      }
+      ln.dur = lenBeats;
+      ln.long = true;
+      ln.vel *= 0.92;
+      longCount++;
+    }
+    m = m.filter(function (x) { return x.t >= 0; });
+
+    /* --- 快句：急的段落里塞 16 分音符跑句，一秒五个音以上 --- */
+    var fastChance = 0.05 + 0.08 * ((ctx.style && ctx.style.liveliness) || 1);
+    var extra = [];
+    for (var fi = 0; fi < m.length; fi++) {
+      var fn = m[fi];
+      if (fn.long || rnd() > fastChance) continue;
+      if ((fn.t % 8) > 6.5) continue;
+      var up = rnd() < 0.55;
+      for (var rn = 1; rn <= 2; rn++) {
+        var stepDeg = (scale.indexOf(((fn.midi - ctx.root) % 12 + 12) % 12) + (up ? rn : -rn));
+        var pcDeg = ((stepDeg % sl) + sl) % sl;
+        var octOff = Math.floor(stepDeg / sl);
+        extra.push({ t: fn.t + rn * 0.16, midi: ctx.root + scale[pcDeg] + 12 * octOff + (ctx.OCT || 24), vel: fn.vel * (0.58 - rn * 0.14) });
+      }
+    }
+    if (extra.length) m = m.concat(extra).sort(function (a, b) { return a.t - b.t; });
+
+    /* 长音优先，其它音不要与长音重叠太多 */
+    return m;
+  }
+
   function shapeArrangement(P, sections, rnd, style, root, scale, OCT) {
     if (!sections || sections < 4) return;
     var archs = [
@@ -5324,6 +5384,10 @@
     var lg = (style && style.legato) || 1;
     var s2 = mel.slice().sort(function (a, b) { return a.t - b.t; });
     for (var i = 0; i < s2.length; i++) {
+      if (s2[i].long) {                 /* 长音：保留长度，不再按邻音间距覆盖 */
+        s2[i].dur = Math.max(s2[i].dur || 2.6, 2.6);
+        continue;
+      }
       var nx = s2[i + 1];
       var d = nx ? (nx.t - s2[i].t) : 0.7;
       var cap = d * Math.min(1.25, lg);
@@ -5697,6 +5761,12 @@
       for (var spx = 0; spx < sparkles.length; spx++) sparkles[spx].vel *= style.sparkle;
     }
     melody = applyIdioms(melody, chords, inst, rnd);
+    melody = articulate(melody, { inst: inst, rnd: rnd, scale: scale, root: root, OCT: OCT, bpm: bpm, style: style });
+    melody = withDurations(melody, style);
+    /* 长音标记：让播放端真正拉长（含采样循环） */
+    for (var lgI = 0; lgI < melody.length; lgI++) {
+      if (melody[lgI].long) melody[lgI].dur = Math.max(melody[lgI].dur || 0, 2.2);
+    }
     shapeArrangement({ melody: melody, chords: chords, arp: arp, bassline: bassline, counter: counter, sparkles: sparkles }, sections, rnd, style, root, scale, OCT);
     /* 乐器专属编配：琵琶/古筝这类独奏乐器，减少伴奏堆叠、加扫弦与轮指 */
     var arr = INST_ARRANGE[inst] || null;
@@ -10710,6 +10780,12 @@
       mkSub(box, (state.micOn && !state.humOn) ? '🎤 外音 · 开' : '🎤 外音', (state.micOn && !state.humOn) ? 'on' : '', function () { toggleMic(); renderSheet(); });
       mkSub(box, state.sysOn ? '🎧 系统声 · 开' : '🎧 系统声', state.sysOn ? 'on' : '', function () { toggleSys(); renderSheet(); });
       mkSub(box, state.musicOn ? '🎵 停播' : '🎵 放歌', state.musicOn ? 'on' : '', function () { var mb = $('musicBtn'); if (mb) mb.click(); renderSheet(); });
+      mkSub(box, '🪕 中国音色：' + (state.chineseTone ? '开' : '关'), state.chineseTone ? 'on' : '', function () {
+        state.chineseTone = !state.chineseTone;
+        try { localStorage.setItem('cz_chinese_tone', state.chineseTone ? '1' : '0'); } catch (e) {}
+        renderSheet();
+        toast(state.chineseTone ? '🪕 琵琶/古筝改用中国合成音色' : '🪕 琵琶/古筝改回采样音色', 2600);
+      });
       mkSub(box, '🎯 432Hz 校准：' + ({ off: '关', rate: '变速', keep: '保速' }[state.tune432] || '关'), state.tune432 !== 'off' ? 'on' : '', function () {
         state.tune432 = state.tune432 === 'off' ? 'rate' : (state.tune432 === 'rate' ? 'keep' : 'off');
         try { localStorage.setItem('cz_tune432', state.tune432); } catch (e) {}
@@ -11694,6 +11770,8 @@
     var savedRec = localStorage.getItem('cz_recsecs');
     if (savedRec !== null) state.recSecs = parseInt(savedRec, 10) || 0;
     applyStyleTweaks();
+    var savedCn = localStorage.getItem('cz_chinese_tone');
+    if (savedCn !== null) state.chineseTone = savedCn !== '0';
     var savedTune = localStorage.getItem('cz_tune432');
     if (savedTune === 'off' || savedTune === 'rate' || savedTune === 'keep') state.tune432 = savedTune;
     applyTheme(savedTheme, false);
