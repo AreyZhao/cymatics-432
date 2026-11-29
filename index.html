@@ -9460,45 +9460,88 @@
       }
     }
     var techStopAll = null;
+    var techTimers = [];          /* 所有滚奏/轮指/延音定时器，统一登记，避免漏停 */
+    var techDown = false;         /* 是否还有按住的指针 */
+    var techWatch = null;
+    function techStartWatch() {
+      if (techWatch) return;
+      techWatch = setInterval(function () {
+        if (!techDown && techTimers.length) techClearTimers();
+      }, 600);
+    }
+    function techClearTimers() {
+      for (var i = 0; i < techTimers.length; i++) {
+        try { clearInterval(techTimers[i]); } catch (e) {}
+        try { clearTimeout(techTimers[i]); } catch (e) {}
+      }
+      techTimers.length = 0;
+    }
     function bindTech(inst) {
       var layer = el.surface.querySelector('.tech-layer');
       if (!layer || layer.dataset.bound) return;
       layer.dataset.bound = '1';
       var prof = TECH[inst] || TECH.piano;
       var fam = prof.fam;
-      var ptr = null, holdT = 0, tremT = 0, lastIdx = -1, lastT = 0, lastX = 0, lastY = 0, rev = 0, lastDir = 0;
+      var ptr = null, gen = 0, lastIdx = -1, lastT = 0, lastX = 0, lastY = 0, rev = 0, lastDir = 0;
       function at(e) {
         var n = document.elementFromPoint(e.clientX, e.clientY);
         var it = n && n.closest ? n.closest('.tech-str,.tech-pipe,.tech-pad,.tech-key') : null;
         return it && layer.contains(it) ? it : null;
       }
       function midiOf(it) { return it ? +it.dataset.midi : null; }
+      function later(fn, ms) {
+        var myGen = gen;
+        var id = setTimeout(function () {
+          if (myGen !== gen) return;            /* 已松手/已换键：丢弃这次回调 */
+          fn();
+        }, ms);
+        techTimers.push(id);
+        return id;
+      }
       function press(it, e) {
         var midi = midiOf(it); if (midi == null) return;
         var r = it.getBoundingClientRect();
         var vel = 0.5 + Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)) * 0.45;
         techPlay(midi, vel, fam === 'winds' ? '吐音' : (fam === 'struck' ? '单击' : '弹'));
         it.classList.add('on');
-        setTimeout(function () { it.classList.remove('on'); }, 170);
+        later(function () { it.classList.remove('on'); }, 170);
+      }
+      function stopHold() {
+        gen++;                                   /* 让所有排队回调失效 */
+        techClearTimers();
+        ptr && (ptr.hold = false);
       }
       function startHold(it) {
-        var midi = midiOf(it); if (midi == null) return;
+        var midi = midiOf(it); if (midi == null || !ptr) return;
+        stopHold();
+        ptr.hold = true;
         var name = fam === 'strings' ? (prof.roll || '轮指') : (fam === 'winds' ? '长音' : '滚奏');
-        var step = fam === 'struck' ? 100 : 72;
-        tremT = setInterval(function () {
+        var step = Math.max(85, fam === 'struck' ? 100 : 72);
+        var myGen = gen;
+        var id = setInterval(function () {
+          if (myGen !== gen || !ptr) { try { clearInterval(id); } catch (e) {} return; }
           techPlay(midi, 0.32, name, fam === 'winds' ? (Math.random() < 0.5 ? 12 : -12) : 0, true);
-        }, Math.max(80, step));
+        }, step);
+        techTimers.push(id);
+      }
+      function armHold(it, ms) {
+        if (!ptr) return;
+        var myGen = gen;
+        techTimers.push(setTimeout(function () {
+          if (myGen !== gen || !ptr) return;
+          startHold(it);
+        }, ms));
       }
       function bend(it, dir) {
         var midi = midiOf(it); if (midi == null) return;
-        techPlay(midi, 0.55, fam === 'winds' ? '滑音' : '推拉');
-        setTimeout(function () { techPlay(midi + dir, 0.44, fam === 'winds' ? '滑音' : '推拉', dir * 16); }, 70);
+        techPlay(midi, 0.55, fam === 'winds' ? '滑音' : '推拉', 0, true);
+        later(function () { techPlay(midi + dir, 0.44, fam === 'winds' ? '滑音' : '推拉', dir * 16, true); }, 70);
       }
       function vibrato(it) {
         var midi = midiOf(it); if (midi == null) return;
-        techPlay(midi, 0.46, fam === 'winds' ? '颤音' : '揉弦', 16);
-        setTimeout(function () { techPlay(midi, 0.4, fam === 'winds' ? '颤音' : '揉弦', -18); }, 90);
-        setTimeout(function () { techPlay(midi, 0.36, fam === 'winds' ? '颤音' : '揉弦', 12); }, 180);
+        techPlay(midi, 0.46, fam === 'winds' ? '颤音' : '揉弦', 16, true);
+        later(function () { techPlay(midi, 0.4, fam === 'winds' ? '颤音' : '揉弦', -18, true); }, 90);
+        later(function () { techPlay(midi, 0.36, fam === 'winds' ? '颤音' : '揉弦', 12, true); }, 180);
       }
       layer.addEventListener('pointerdown', function (e) {
         e.preventDefault();
@@ -9506,14 +9549,16 @@
         var midi = midiOf(it);
         var now = performance.now();
         var dbl = (now - lastT < 260 && lastIdx === midi);
-        ptr = { idx: midi, y: e.clientY };
+        stopHold();
+        techDown = true;
+        techStartWatch();
+        ptr = { idx: midi, y: e.clientY, hold: false };
         lastX = e.clientX; lastY = e.clientY; rev = 0; lastDir = 0;
         lastIdx = midi; lastT = now;
-        if (dbl) techPlay(midi, 0.9, fam === 'struck' ? '双击' : '双弹');
+        if (dbl) techPlay(midi, 0.9, fam === 'struck' ? '双击' : '双弹', 0, true);
         else press(it, e);
         it.classList.add('on');
-        clearTimeout(holdT);
-        holdT = setTimeout(function () { if (ptr) startHold(it); }, 300);
+        armHold(it, 300);
         try { layer.setPointerCapture(e.pointerId); } catch (err) {}
       });
       layer.addEventListener('pointermove', function (e) {
@@ -9534,26 +9579,32 @@
         var m = midiOf(it);
         if (m != null && m !== ptr.idx) {
           var name = fam === 'strings' ? (prof.swipe || '扫弦') : (fam === 'winds' ? '滑音' : '滚奏');
-          techPlay(m, 0.55, name);
+          techPlay(m, 0.55, name, 0, true);
+          var wasHolding = ptr.hold;
           ptr.idx = m;
-          clearTimeout(holdT);
-          holdT = setTimeout(function () { if (ptr) startHold(it); }, 320);
+          stopHold();
+          ptr.hold = false;
+          if (wasHolding) armHold(it, 90); else armHold(it, 320);
         } else if (Math.abs(e.clientY - ptr.y) > 28) {
           bend(it, e.clientY > ptr.y ? 1 : -1);
           ptr.y = e.clientY;
         }
       });
       function end() {
-        if (!ptr) return;
-        clearTimeout(holdT);
-        if (tremT) { clearInterval(tremT); tremT = 0; }
+        var had = !!ptr;
         ptr = null;
+        techDown = false;
+        if (had || techTimers.length) stopHold();
+        var live = el.surface.querySelectorAll('.tech-str.on,.tech-pipe.on,.tech-pad.on,.tech-key.on');
+        for (var i = 0; i < live.length; i++) live[i].classList.remove('on');
       }
       layer.addEventListener('pointerup', end);
       layer.addEventListener('pointercancel', end);
+      layer.addEventListener('pointerleave', function (e) { if (e.pointerType !== 'mouse') end(); });
       window.addEventListener('pointerup', end);
       window.addEventListener('pointercancel', end);
       window.addEventListener('blur', end);
+      document.addEventListener('visibilitychange', function () { if (document.hidden) end(); });
       techStopAll = function () { end(); };
     }
 
