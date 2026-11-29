@@ -519,6 +519,15 @@
   .tw-actions{display:flex;gap:8px;margin-top:12px}
   .tw-actions button{flex:1;padding:8px 6px;border-radius:10px;border:1px solid var(--stroke);background:rgba(255,255,255,.08);color:var(--text);font-size:12px}
   .tw-actions button.primary{background:rgba(255,214,130,.22);border-color:rgba(255,214,130,.5);color:#ffe9b0}
+  .tw-hint{margin-top:3px;font-size:10.5px;line-height:1.5;color:#8fa3b0}
+  .tw-detail{margin-top:10px;border-top:1px dashed rgba(255,255,255,.12);padding-top:8px}
+  .tw-detail summary{font-size:11.5px;color:#ffd682;cursor:pointer;list-style:none}
+  .tw-detail summary::-webkit-details-marker{display:none}
+  .tw-detail summary:before{content:'▸ ';color:#ffd682}
+  .tw-detail[open] summary:before{content:'▾ '}
+  .tw-detail-body{margin-top:6px;font-size:11px;line-height:1.65;color:#9fb0bd}
+  .tw-detail-body p{margin:6px 0}
+  .tw-detail-body b{color:#cfd8e3;font-weight:600}
   .tw-note{margin-top:9px;font-size:11px;line-height:1.6;color:#8fa3b0}
   #jpPanel{position:fixed;inset:0;z-index:88;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   #jpPanel[hidden]{display:none}
@@ -594,6 +603,18 @@
       <button id="twReset">恢复默认</button>
     </div>
     <div class="tw-note" id="twNote">调整会立即保存，之后「换一首」就按这个参数生成。</div>
+    <details class="tw-detail">
+      <summary>参数之间怎么互相影响（展开看）</summary>
+      <div class="tw-detail-body">
+        <p><b>速度 + 灵动度</b>：两者叠加决定"密不密"。速度调高、灵动度也高，音符会非常密；想保持空灵，速度上去了就把灵动度收一收（约 1.2–1.4）。</p>
+        <p><b>连奏 + 琶音密度</b>：一个把音黏起来、一个加更多音，同时调大会糊成一片。旋律听不清时先把连奏降回 1.0 左右。</p>
+        <p><b>起伏幅度 + 起伏次数</b>：幅度决定对比强弱，次数决定变化快慢，要一起调。次数多、幅度又大，会显浮躁；长线条的空灵感用"幅度 0.3~0.5 + 次数 2~3"。</p>
+        <p><b>律动层 + 打击层</b>：律动层是"有多少节奏织体"，打击层是"要不要节奏骨架"。冥想/疗愈把打击层关掉、律动层降到 0.3 以下。</p>
+        <p><b>力度整体</b>：只影响响度，不改结构；觉得整体偏闷先查它，别用风格参数硬顶。</p>
+        <p><b>推荐起点</b>：极光·空灵 162BPM / 灵动 1.9 / 律动 0.6 / 打击开；潮生·律动 136BPM / 灵动 1.5 / 律动 0.9；冥想类 80–92BPM、打击关。</p>
+        <p><b>试听与恢复</b>：改完点「试听」直接按当前参数生成一首；「恢复默认」只还原当前风格，不影响其他风格。</p>
+      </div>
+    </details>
   </div>
 </div>
 <div id="jpPanel" hidden>
@@ -4640,16 +4661,26 @@
   /* ===== 风格微调：把生成参数暴露出来，用户可自行调 ===== */
   var TWEAK_KEYS = ['bpm', 'liveliness', 'groove', 'arpChance', 'legato', 'swing', 'wave', 'waveCycles', 'percLayer', 'velScale'];
   var TWEAK_SPECS = [
-    { key: 'bpm',        label: '速度 BPM',    min: 50,  max: 180, step: 1,    fmt: function (v) { return Math.round(v) + ' BPM'; } },
-    { key: 'liveliness', label: '灵动度',      min: 0.6, max: 2.0, step: 0.05, fmt: function (v) { return v.toFixed(2); } },
-    { key: 'groove',     label: '律动层',      min: 0,   max: 1.2, step: 0.05, fmt: function (v) { return v.toFixed(2); } },
-    { key: 'arpChance',  label: '琶音密度',    min: 0,   max: 0.9, step: 0.05, fmt: function (v) { return v.toFixed(2); } },
-    { key: 'legato',     label: '连奏（越大越黏）', min: 0.9, max: 1.15, step: 0.01, fmt: function (v) { return v.toFixed(2); } },
-    { key: 'swing',      label: '摇摆',        min: 0,   max: 0.12, step: 0.01, fmt: function (v) { return v.toFixed(2); } },
-    { key: 'wave',       label: '起伏幅度',    min: 0,   max: 1.6, step: 0.05, fmt: function (v) { return v.toFixed(2); } },
-    { key: 'waveCycles', label: '起伏次数',    min: 1,   max: 6,   step: 1,    fmt: function (v) { return Math.round(v); } },
-    { key: 'percLayer',  label: '打击层',      min: 0,   max: 1,   step: 1,    fmt: function (v) { return v >= 1 ? '开' : '关'; } },
-    { key: 'velScale',   label: '力度整体',    min: 0.7, max: 1.1, step: 0.02, fmt: function (v) { return v.toFixed(2); } }
+    { key: 'bpm', label: '速度 BPM', min: 50, max: 180, step: 1, fmt: function (v) { return Math.round(v) + ' BPM'; },
+      hint: '调快：更紧凑、有推动力，但句子会变碎、长音变少；调慢：更舒展，但过慢容易拖沓。' },
+    { key: 'liveliness', label: '灵动度', min: 0.6, max: 2.0, step: 0.05, fmt: function (v) { return v.toFixed(2); },
+      hint: '调大：切分、弱拍装饰、跳进更多，更"活"；过大：音符变碎、像抢拍。' },
+    { key: 'groove', label: '律动层', min: 0, max: 1.2, step: 0.05, fmt: function (v) { return v.toFixed(2); },
+      hint: '调大：节奏织体更明显、更有律动；过大：盖过旋律、显吵；为 0：没有节奏骨架，更空灵。' },
+    { key: 'arpChance', label: '琶音密度', min: 0, max: 0.9, step: 0.05, fmt: function (v) { return v.toFixed(2); },
+      hint: '调大：分解和弦更多、更流动；过大：音符糊成一片、抢主旋律。' },
+    { key: 'legato', label: '连奏（越大越黏）', min: 0.9, max: 1.15, step: 0.01, fmt: function (v) { return v.toFixed(2); },
+      hint: '调大：音与音连起来、更歌唱；过大：糊成一团、听不清颗粒；调小：更断、更有颗粒感。' },
+    { key: 'swing', label: '摇摆', min: 0, max: 0.12, step: 0.01, fmt: function (v) { return v.toFixed(2); },
+      hint: '调大：后半拍被拖后、有摇摆律动；过大：节奏不稳、像跛脚。' },
+    { key: 'wave', label: '起伏幅度', min: 0, max: 1.6, step: 0.05, fmt: function (v) { return v.toFixed(2); },
+      hint: '调大：段落之间力度对比更强、有呼吸；过大：忽大忽小、失去连贯。' },
+    { key: 'waveCycles', label: '起伏次数', min: 1, max: 6, step: 1, fmt: function (v) { return Math.round(v); },
+      hint: '调大：起伏更频繁、变化快；调小：一条长线条、更平稳。配合「起伏幅度」才有效果。' },
+    { key: 'percLayer', label: '打击层', min: 0, max: 1, step: 1, fmt: function (v) { return v >= 1 ? '开' : '关'; },
+      hint: '开：有节奏骨架、更律动；关：纯旋律更空灵，适合冥想/疗愈。' },
+    { key: 'velScale', label: '力度整体', min: 0.7, max: 1.1, step: 0.02, fmt: function (v) { return v.toFixed(2); },
+      hint: '调大：整体更响更有冲击；过大：容易削顶发闷；调小：更轻更远，过小会听不清。' }
   ];
   var STYLE_BASE = {};
   (function () {
@@ -4722,6 +4753,12 @@
         lab.querySelector('b').textContent = sp.fmt(v);
       });
       wrap.appendChild(lab); wrap.appendChild(input);
+      if (sp.hint) {
+        var hint = document.createElement('div');
+        hint.className = 'tw-hint';
+        hint.textContent = sp.hint;
+        wrap.appendChild(hint);
+      }
       box.appendChild(wrap);
     });
   }
