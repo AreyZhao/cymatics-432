@@ -477,6 +477,20 @@
   .tech-hint{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:8px;line-height:1.5;color:rgba(255,245,220,.66);pointer-events:none;text-shadow:0 1px 3px #000;padding:0 4px 2px}
   .tech-float{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%) scale(.9);font-size:13px;font-weight:600;letter-spacing:.08em;color:#fff4cf;opacity:0;pointer-events:none;text-shadow:0 0 12px rgba(255,206,120,.9),0 2px 6px #000;transition:opacity .16s,transform .16s}
   .tech-float.on{opacity:1;transform:translate(-50%,-50%) scale(1.06)}
+  #jpPanel{position:fixed;inset:0;z-index:88;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  #jpPanel[hidden]{display:none}
+  .jp-card{width:min(94vw,430px);max-height:88vh;overflow:auto;background:rgba(12,16,22,.98);border:1px solid var(--stroke);border-radius:16px;padding:12px 14px 16px;color:var(--text)}
+  .jp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .jp-head b{font-size:14px}
+  .jp-head button{background:none;border:0;color:#cfd8e3;font-size:16px;padding:4px 8px}
+  .jp-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;font-size:12px;color:#cfd8e3}
+  .jp-row select,.jp-row input{background:rgba(255,255,255,.06);border:1px solid var(--stroke);color:var(--text);border-radius:8px;padding:4px 6px;font-size:12px}
+  .jp-row input{width:64px}
+  #jpText{width:100%;box-sizing:border-box;min-height:120px;background:rgba(255,255,255,.04);border:1px solid var(--stroke);border-radius:10px;color:#e8f0f4;padding:8px;font:13px/1.7 ui-monospace,Menlo,monospace;resize:vertical}
+  .jp-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .jp-actions button{flex:1;min-width:78px;padding:8px 6px;border-radius:10px;border:1px solid var(--stroke);background:rgba(255,255,255,.08);color:var(--text);font-size:12px}
+  .jp-actions button.primary{background:rgba(255,214,130,.22);border-color:rgba(255,214,130,.5);color:#ffe9b0}
+  .jp-info{margin-top:8px;font-size:11px;line-height:1.6;color:#8fa3b0}
   #learnBar{position:fixed;z-index:59;display:flex;align-items:center;gap:4px;padding:3px 6px;border-radius:999px;background:rgba(16,14,24,.5);border:1px solid rgba(255,240,205,.14);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transform:translate(-50%,0);opacity:.5;transition:opacity .25s;pointer-events:auto}
   #learnBar:hover,#learnBar.act{opacity:1}
   #learnBar[hidden]{display:none}
@@ -527,6 +541,25 @@
   <div>轻点画面 隐藏面板</div>
 </div>
 
+<div id="jpPanel" hidden>
+  <div class="jp-card">
+    <div class="jp-head"><b>简谱演奏</b><button id="jpClose" aria-label="关闭">✕</button></div>
+    <div class="jp-row">
+      <label>1 =</label>
+      <select id="jpKey"><option>C</option><option>D</option><option>E</option><option>F</option><option>G</option><option>A</option><option>降B</option></select>
+      <label>BPM</label><input id="jpBpm" type="number" min="40" max="200" value="96">
+      <select id="jpInst"><option value="pipa">琵琶</option><option value="guzheng">古筝</option><option value="erhu">小提琴</option><option value="flute">长笛</option><option value="piano">钢琴</option></select>
+    </div>
+    <textarea id="jpText" spellcheck="false" placeholder="例：3 5 6 1' 2' - | 1 6 5 3 - - |&#10;写法：1-7 音符 · 0 休止 · - 延长一拍 · 数字后 ' 高八度 · , 低八度 · / 减半（八分）· // 十六分 · # 升 · b 降"></textarea>
+    <div class="jp-actions">
+      <button id="jpPlay" class="primary">▶ 播放</button>
+      <button id="jpStop">⏹ 停止</button>
+      <button id="jpWav">💾 导出 WAV</button>
+      <button id="jpDemo">示例</button>
+    </div>
+    <div id="jpInfo" class="jp-info">支持简谱数字、延长、八度点、升降号；按所选乐器演奏</div>
+  </div>
+</div>
 <div id="toast"></div>
 <div id="nowTitle" hidden></div>
 <div id="learnBar" hidden>
@@ -7609,6 +7642,110 @@
     return new Blob([new Uint8Array(header.concat(chunks))], { type: 'audio/midi' });
   }
 
+  /* ===== 简谱：解析数字谱并用指定乐器演奏 ===== */
+  var JP_KEY_OFFSET = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, '降B': 10 };
+  function parseJianpu(text, tonicPc) {
+    var notes = [], t = 0;
+    var tokens = String(text || '')
+      .replace(/[|｜]/g, ' ')
+      .replace(/／/g, '/')
+      .split(/\s+/)
+      .filter(Boolean);
+    var baseMidi = 60 + (tonicPc || 0);       /* 1 = 中央 C 所在八度 */
+    for (var i = 0; i < tokens.length; i++) {
+      var tk = tokens[i];
+      if (tk === '-') { t += 1; continue; }
+      var m = tk.match(/^([#b]?)([0-7])([',]*)(\/+)?$/);
+      if (!m) {
+        /* 支持 "1'2'" 这种连写 */
+        var parts = tk.match(/[#b]?[0-7][',]*\/+?/g);
+        if (parts && parts.length > 1) { tokens.splice.apply(tokens, [i, 1].concat(parts)); i--; continue; }
+        continue;
+      }
+      var acc = m[1], deg = +m[2], oct = m[3] || '', slashes = m[4] || '';
+      var dur = 1;
+      if (slashes === '/') dur = 0.5;
+      else if (slashes === '//') dur = 0.25;
+      if (deg === 0) { t += dur; continue; }
+      var SCALE = [0, 2, 4, 5, 7, 9, 11];
+      var midi = baseMidi + SCALE[deg - 1] + (acc === '#' ? 1 : acc === 'b' ? -1 : 0);
+      midi += (oct.match(/'/g) || []).length * 12 - (oct.match(/,/g) || []).length * 12;
+      notes.push({ t: t, midi: midi, dur: dur, vel: 0.78 });
+      t += dur;
+    }
+    /* 自动补时值：按下一音间隔留一点重叠，末尾给 0.6 拍 */
+    for (var j = 0; j < notes.length; j++) {
+      var nx = notes[j + 1];
+      var gap = nx ? (nx.t - notes[j].t) : 1;
+      notes[j].dur = Math.max(0.12, Math.min(2.5, gap * 1.02));
+    }
+    return { notes: notes, beats: t };
+  }
+  var jpState = { playing: false, timer: 0, bus: null };
+  function jpStop() {
+    jpState.playing = false;
+    clearInterval(jpState.timer);
+    if (jpState.bus) { try { jpState.bus.disconnect(); } catch (e) {} jpState.bus = null; }
+    stopAllAudio('seq');
+  }
+  function jpPlay() {
+    var parsed = parseJianpu($('jpText').value, JP_KEY_OFFSET[$('jpKey').value] || 0);
+    if (!parsed.notes.length) { toast('没读到音符：试试 1 2 3 5 | 6 5 3 -', 2600); return; }
+    jpStop();
+    Audio.ensure();
+    var c = Audio.ctx();
+    var bpm = +($('jpBpm').value || 96);
+    var inst = $('jpInst').value || 'pipa';
+    var beat = 60 / bpm;
+    jpState.bus = Audio.bus();
+    jpState.bus.gain.value = 1;
+    jpState.playing = true;
+    var t0 = c.currentTime + 0.14;
+    parsed.notes.forEach(function (n) {
+      Audio.note(n.midi, { when: t0 + n.t * beat, vel: n.vel, inst: inst, wet: 0.55, bus: jpState.bus, dur: n.dur * beat });
+      visQueue.push({ t: t0 + n.t * beat, kind: 'note', midi: n.midi });
+    });
+    var total = parsed.beats * beat;
+    $('jpInfo').textContent = '正在演奏：' + parsed.notes.length + ' 个音 · ' + bpm + ' BPM · 约 ' + Math.round(total) + ' 秒';
+    jpState.timer = setTimeout(function () { $('jpInfo').textContent = '演奏结束。可导出 WAV 或改谱再放。'; jpState.playing = false; }, (total + 0.6) * 1000);
+    toast('🎵 简谱演奏中（' + inst + '）', 2200);
+  }
+  function jpExportWav() {
+    var parsed = parseJianpu($('jpText').value, JP_KEY_OFFSET[$('jpKey').value] || 0);
+    if (!parsed.notes.length) { toast('没读到音符', 2200); return; }
+    var bpm = +($('jpBpm').value || 96);
+    var inst = $('jpInst').value || 'pipa';
+    var piece = {
+      bpm: bpm, instrument: inst, melody: parsed.notes, chords: [], arp: [], bassline: [],
+      styleId: 'pipa', root: 60, wet: 0.55
+    };
+    $('jpInfo').textContent = '正在渲染 WAV…';
+    window.__czRender.wav(piece, 120).then(function (r) {
+      if (!r || r.error) { $('jpInfo').textContent = '渲染失败：' + (r && r.error); return; }
+      var b64 = window.__czRender.toBase64(r.wav);
+      var ba = atob(b64);
+      var arr = new Uint8Array(ba.length);
+      for (var i = 0; i < ba.length; i++) arr[i] = ba.charCodeAt(i);
+      downloadFile('简谱演奏-' + inst + '.wav', new Blob([arr], { type: 'audio/wav' }));
+      $('jpInfo').textContent = '已导出 WAV（' + Math.round(r.seconds) + ' 秒）';
+      toast('💾 已导出简谱 WAV', 2600);
+    });
+  }
+  function jpDemo() {
+    $('jpText').value = "3 5 6 1' 2' - - - | 2' 1' 6 5 6 - - - | 5 6 1' 6 5 3 5 - | 3 2 1 - - - - |";
+    $('jpInfo').textContent = '示例已填入：茉莉花风格短句，点播放试听';
+  }
+  (function bindJp() {
+    var open = function () { var p2 = $('jpPanel'); if (p2) p2.hidden = false; };
+    var close = function () { var p2 = $('jpPanel'); if (p2) p2.hidden = true; jpStop(); };
+    if ($('jpClose')) $('jpClose').addEventListener('click', close);
+    if ($('jpPlay')) $('jpPlay').addEventListener('click', jpPlay);
+    if ($('jpStop')) $('jpStop').addEventListener('click', jpStop);
+    if ($('jpWav')) $('jpWav').addEventListener('click', jpExportWav);
+    if ($('jpDemo')) $('jpDemo').addEventListener('click', jpDemo);
+    window.__jpOpen = open;
+  })();
+
   /* ===== 离线渲染：把一曲合成成 WAV，便于试听与客观检查 ===== */
   function encodeWavFloat(buf, sr) {
     var n = buf.length, ch = 1;
@@ -8778,6 +8915,11 @@
         d.textContent = text;
         body.appendChild(d);
       }
+      sheetNote('演奏 / 记谱');
+      body.appendChild(mkItem('🎼', '简谱演奏', '输入数字谱，用琵琶/古筝演奏', function () {
+        closeSheet();
+        if (window.__jpOpen) window.__jpOpen();
+      }));
       sheetNote('哼唱 / 录音');
       body.appendChild(mkItem('🎤', state.humOn ? '哼唱 · 开' : '哼唱', state.humOn ? '正在收音' : '开启收音', function () {
         toggleHum();
