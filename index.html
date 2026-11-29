@@ -3486,6 +3486,26 @@
     return s2;
   }
 
+  /* 散-慢-中-快-散：按段落伸缩时间，像真人在弹而不是节拍器 */
+  function warpTime(events, sections, shape) {
+    if (!events || !events.length || !shape || !shape.length) return { events: events, total: 0 };
+    var cur = 0, map = [];
+    for (var i = 0; i < sections; i++) {
+      var f = shape[Math.min(shape.length - 1, Math.floor(i * shape.length / Math.max(1, sections)))];
+      map.push({ start: i * 8, f: f, out: cur });
+      cur += 8 * f;
+    }
+    for (var e = 0; e < events.length; e++) {
+      var ev = events[e];
+      var sec = Math.floor(ev.t / 8);
+      if (sec < 0) sec = 0;
+      if (sec >= map.length) sec = map.length - 1;
+      var m2 = map[sec];
+      ev.t = m2.out + (ev.t - m2.start) * m2.f;
+    }
+    return { events: events, total: cur };
+  }
+
   /* 表情处理：呼吸式力度弧线 + 句尾拖一点 + 收束渐弱 */
   function applyExpression(mel, sections, bpm) {
     if (!mel.length) return mel;
@@ -3915,6 +3935,16 @@
       }
       /* 打击层已在打点，琶音减半留出空间 */
       arp = arp.filter(function (a3) { return a3.perc || Math.random() < 0.5; });
+    }
+    if (arr && arr.shape) {
+      var warped = warpTime(melody, sections, arr.shape);
+      melody = warped.events;
+      warpTime(chords, sections, arr.shape);
+      warpTime(arp, sections, arr.shape);
+      warpTime(bassline, sections, arr.shape);
+      warpTime(sparkles, sections, arr.shape);
+      warpTime(counter, sections, arr.shape);
+      if (warped.total > 0) bars = Math.max(8, Math.round(warped.total / 4));
     }
     melody = shapeMelody(melody, scale, root, OCT);
     melody = applyExpression(melody, sections, bpm);
@@ -4353,7 +4383,8 @@
       strum: 0.55,             /* 扫弦概率 */
       tremBoost: 0.26,         /* 长音轮指概率 */
       strumAt: 8,              /* 每 8 拍一个扫弦乐句 */
-      rubato: 0.045
+      rubato: 0.045,
+      shape: [1.22, 1.1, 1.0, 0.88, 0.94, 1.18]
     },
     guzheng: {
       name: '古筝',
@@ -4365,7 +4396,8 @@
       strum: 0.3,
       tremBoost: 0.2,
       strumAt: 8,
-      rubato: 0.03
+      rubato: 0.03,
+      shape: [1.16, 1.06, 1.0, 0.9, 1.1]
     },
     erhu: { name: '二胡', soloChance: 0.6, padCut: 3, arpCut: 3, counterCut: 4, bassCut: 3, strum: 0, tremBoost: 0.2, strumAt: 0, rubato: 0.05 }
   };
@@ -6720,15 +6752,9 @@
     nowTitle.hidden = false;
     placeTitle();
     if (learnBar) {
-      var showLearn = !piece.medFreq && (piece.tag === '天籁' || piece.engine === 'piece432');
-      learnBar.hidden = !showLearn;
+    learnBar.hidden = true;
       renderLearnBar();
-      if (showLearn) {
-        placeLearnBar();
-        learnBar.classList.add('act');
-        clearTimeout(learnBar._t);
-        learnBar._t = setTimeout(function () { learnBar.classList.remove('act'); }, 4200);
-      }
+      /* 浮动点赞条默认不出现：只在点开曲名菜单时才有 👍/👎，避免遮挡画面 */
     }
   }
   function hideNowTitle() { if (nowTitle) nowTitle.hidden = true; if (learnBar) learnBar.hidden = true; hideTitleMenu(); }
@@ -7581,6 +7607,127 @@
     });
     return new Blob([new Uint8Array(header.concat(chunks))], { type: 'audio/midi' });
   }
+
+  /* ===== 离线渲染：把一曲合成成 WAV，便于试听与客观检查 ===== */
+  function encodeWavFloat(buf, sr) {
+    var n = buf.length, ch = 1;
+    var bytes = new Int16Array(n);
+    var data = buf.getChannelData(0);
+    for (var i = 0; i < n; i++) {
+      var v = Math.max(-1, Math.min(1, data[i]));
+      bytes[i] = v < 0 ? v * 0x8000 : v * 0x7FFF;
+    }
+    var header = new ArrayBuffer(44);
+    var dv = new DataView(header);
+    function w(off, val) { dv.setUint32(off, val, true); }
+    dv.setUint32(0, 0x46464952, true);        /* RIFF */
+    w(4, 36 + bytes.length * 2);
+    dv.setUint32(8, 0x45564157, true);        /* WAVE */
+    dv.setUint32(12, 0x20746d66, true);       /* fmt  */
+    w(16, 16); w(20, 1); w(22, ch); w(24, sr);
+    w(28, sr * 2); w(32, 2); w(34, 16);
+    dv.setUint32(36, 0x61746164, true);       /* data */
+    w(40, bytes.length * 2);
+    var out = new Uint8Array(44 + bytes.length * 2);
+    out.set(new Uint8Array(header), 0);
+    for (var j = 0; j < n; j++) {
+      var s16 = bytes[j];
+      out[44 + j * 2] = s16 & 255;
+      out[45 + j * 2] = (s16 >> 8) & 255;
+    }
+    return out;
+  }
+  /* 用真实采样 + 简单包络离线合成，不依赖声卡 */
+  function renderPieceWav(piece, maxSec) {
+    return new Promise(function (resolve) {
+      try {
+        var bpm = piece.bpm || 110;
+        var beat = 60 / bpm;
+        var mel = (piece.melody || []).slice().sort(function (a, b) { return a.t - b.t; });
+        var lastT = mel.length ? mel[mel.length - 1].t : 8;
+        var totalSec = Math.min(maxSec || 70, Math.max(14, (lastT + 2) * beat));
+        var sr = 32000;
+        var OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        var oc = new OC(1, Math.round(sr * totalSec), sr);
+        var master = oc.createGain();
+        master.gain.value = 0.85;
+        master.connect(oc.destination);
+        var inst = piece.instrument || 'piano';
+        var sKey = (typeof SAMPLE_ALIAS !== 'undefined' && SAMPLE_ALIAS[inst]) || inst;
+        var cache = null;
+        try { cache = sampleCache[sKey]; } catch (e) { cache = null; }
+        function pickZoneLocal(zones, f) {
+          var best = null, bd = 1e9;
+          for (var i = 0; i < zones.length; i++) {
+            var z = zones[i]; if (!z) continue;
+            var d = Math.abs(Math.log(f / z.hz) / Math.LN2);
+            if (d < bd) { bd = d; best = z; }
+          }
+          return best;
+        }
+        function noteAt(midi, when, vel, dur) {
+          if (when < 0 || when > totalSec) return;
+          var f = 432 * Math.pow(2, (midi - 69) / 12);
+          if (cache && cache.length) {
+            var z = pickZoneLocal(cache, f);
+            if (z) {
+              var src = oc.createBufferSource();
+              src.buffer = z.buf;
+              var rate = f / z.hz;
+              if (rate > 0.3 && rate < 4) {
+                src.playbackRate.value = rate;
+                var g = oc.createGain();
+                var d2 = Math.min(dur || 0.6, z.buf.duration / rate + 0.05);
+                g.gain.setValueAtTime(0.0001, when);
+                g.gain.linearRampToValueAtTime(Math.min(0.9, 0.55 * vel), when + 0.012);
+                g.gain.exponentialRampToValueAtTime(0.0002, when + Math.max(0.12, d2));
+                src.connect(g); g.connect(master);
+                src.start(when); src.stop(when + Math.max(0.14, d2));
+                return;
+              }
+            }
+          }
+          /* 没有采样时用正弦垫音 */
+          var o = oc.createOscillator(); o.type = 'triangle';
+          o.frequency.value = f;
+          var g2 = oc.createGain();
+          g2.gain.setValueAtTime(0.0001, when);
+          g2.gain.linearRampToValueAtTime(0.22 * vel, when + 0.02);
+          g2.gain.exponentialRampToValueAtTime(0.0002, when + Math.max(0.2, dur || 0.6));
+          o.connect(g2); g2.connect(master);
+          o.start(when); o.stop(when + Math.max(0.25, (dur || 0.6) + 0.05));
+        }
+        mel.forEach(function (n) {
+          noteAt(n.midi, n.t * beat, n.vel || 0.7, (n.dur || 0.4) * beat);
+        });
+        (piece.chords || []).forEach(function (ch) {
+          (ch.midis || []).slice(0, 3).forEach(function (m) {
+            noteAt(m, ch.t * beat, (ch.vel || 0.4) * 0.7, 0.9 * beat);
+          });
+        });
+        (piece.arp || []).slice(0, 400).forEach(function (a) {
+          noteAt(a.midi, a.t * beat, (a.vel || 0.3) * 0.8, 0.3 * beat);
+        });
+        (piece.bassline || []).forEach(function (b) {
+          noteAt(b.midi, b.t * beat, (b.vel || 0.4) * 0.8, 0.8 * beat);
+        });
+        oc.startRendering().then(function (ab) {
+          resolve({ wav: encodeWavFloat(ab, sr), seconds: totalSec, sr: sr });
+        }).catch(function (e) { resolve({ error: e.message }); });
+      } catch (e) { resolve({ error: e.message }); }
+    });
+  }
+  try {
+    window.__czRender = {
+      wav: renderPieceWav,
+      midi: function (item) { return exportPieceMidi(item); },
+      toBase64: function (u8) {
+        var bin = '';
+        for (var i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+        return btoa(bin);
+      }
+    };
+  } catch (e) {}
 
   var INST_PROGRAM = { musicbox: 10, piano: 0, ep: 4, flute: 73, clarinet: 71, marimba: 12, bell: 9, handpan: 114, synth: 81, guzheng: 107, pipa: 105, bianzhong: 14, violin: 40, harp: 46, piccolo: 72, sax: 65, trumpet: 56, guitar: 25, bass: 33, recorder: 74, panflute: 75 };
 
