@@ -7545,8 +7545,9 @@
     var mean = sum / n, energy = 0;
     for (i = 0; i < n; i++) energy += (buf[i] - mean) * (buf[i] - mean);
     if (energy < 1e-6) return { hz: 0, conf: 0 };
-    var minLag = Math.max(2, Math.floor(sr / 1000));
-    var maxLag = Math.min(n - 2, Math.floor(sr / 60));
+    var minLag = Math.max(2, Math.floor(sr / 2000));
+    var maxLag = Math.min(n - 2, Math.floor(sr / 55));
+    var acf = new Float32Array(maxLag + 2);
     var best = 0, bestLag = 0, lag, c, e1, e2, a, b;
     for (lag = minLag; lag <= maxLag; lag++) {
       c = 0; e1 = 0; e2 = 0;
@@ -7555,10 +7556,19 @@
         c += a * b; e1 += a * a; e2 += b * b;
       }
       var norm = c / (Math.sqrt(e1 * e2) + 1e-9);
+      acf[lag] = norm;
       if (norm > best) { best = norm; bestLag = lag; }
     }
-    if (!bestLag) return { hz: 0, conf: 0 };
-    return { hz: sr / bestLag, conf: best };
+    if (!bestLag || best < 0.42) return { hz: 0, conf: best };
+    /* 取第一个足够高的局部峰（= 最短周期 = 真实基频），避免锁到 2 倍/3 倍周期 */
+    var pick = bestLag;
+    for (lag = minLag + 1; lag < maxLag; lag++) {
+      if (acf[lag] >= acf[lag - 1] && acf[lag] >= acf[lag + 1] && acf[lag] >= best * 0.88) { pick = lag; break; }
+    }
+    var hz = sr / pick;
+    while (hz > 1600) { hz /= 2; }
+    while (hz < 45) { hz *= 2; }
+    return { hz: hz, conf: best };
   }
 
   var NOTE_NAMES_FULL = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -7898,6 +7908,11 @@
   }
   try {
     window.__czRender = {
+      jianpu: function (text, tonicPc, bpm, inst) {
+        var parsed = parseJianpu(text, tonicPc || 0);
+        var piece = { bpm: bpm || 96, instrument: inst || 'pipa', melody: parsed.notes, chords: [], arp: [], bassline: [], styleId: 'jp', root: 60, wet: 0.55 };
+        return { piece: piece, beats: parsed.beats, notes: parsed.notes.length };
+      },
       wav: renderPieceWav,
       midi: function (item) { return exportPieceMidi(item); },
       toBase64: function (u8) {
@@ -9284,12 +9299,16 @@
         cenDen += mm;
       }
       if (cenDen > 0) {
-        var hz = (cenNum / cenDen) * binHz * 1.15;
-        hz = clamp(hz, 0, 1000000);
+        var cenHz = (cenNum / cenDen) * binHz * 1.15;
+        cenHz = clamp(cenHz, 0, 1000000);
+        /* 显示用：优先用检测到的基频（乐音），质心只作为无基频时的兜底 */
+        var pitchOk = state.pitchConf > 0.45 && state.pitchHz > 45 && state.pitchHz < 1600;
+        var hz = pitchOk ? state.pitchHz : clamp(cenHz, 40, 1600);
         if (!state.audioHz) state.audioHz = hz;
-        state.audioHz += (hz - state.audioHz) * Math.min(1, dt * 6);
+        var follow = pitchOk ? Math.min(1, dt * 9) : Math.min(1, dt * 4);
+        state.audioHz += (hz - state.audioHz) * follow;
         var nowF = performance.now();
-        if (!state.humOn && nowF - state.lastFreqPush > 110 && Math.abs(state.audioHz - state.freq) > Math.max(0.6, state.freq * 0.025)) {
+        if (!state.humOn && nowF - state.lastFreqPush > 110 && Math.abs(state.audioHz - state.freq) > Math.max(0.6, state.freq * 0.02)) {
           state.lastFreqPush = nowF;
           setFreq(state.audioHz);
         }
@@ -9709,7 +9728,7 @@
   setInterval(dbgUpdate, 800);
 
   /* 调试钩子：便于自动化测试（不影响正常使用） */
-  window.__cz = { state: state, audio: Audio, analyser: function () { return analyser; }, debug: { cur: curArr, prev: prevArr, lutCache: lutCache, lutIdx: lutIdx }, compose: composePiece, styles: STYLES, musicPrompt: buildMusicPrompt, tta: TTA_CONFIG, player: player, visQueue: visQueue };
+  window.__cz = { state: state, audio: Audio, analyser: function () { return analyser; }, detectPitch: detectPitch, debug: { cur: curArr, prev: prevArr, lutCache: lutCache, lutIdx: lutIdx }, compose: composePiece, styles: STYLES, musicPrompt: buildMusicPrompt, tta: TTA_CONFIG, player: player, visQueue: visQueue };
 
   resize();
   cam.theta = cam.tTheta;
