@@ -3987,6 +3987,74 @@
     return s2;
   }
 
+  /* 段落起伏：不是从头到尾一个音量一个音区，要有 A/B 对比、副旋律、渐强与收尾 */
+  function shapeArrangement(P, sections, rnd, style, root, scale, OCT) {
+    if (!sections || sections < 4) return;
+    var archs = [
+      [0.60, 0.74, 0.90, 1.08, 1.24, 1.14, 0.94, 0.72],           /* 拱形，高潮在 2/3 */
+      [0.84, 0.96, 1.04, 1.14, 1.02, 0.94, 1.16, 1.26, 0.82],      /* 双峰 */
+      [0.58, 0.70, 0.84, 0.98, 1.12, 1.24, 1.32, 1.18, 0.90]       /* 持续渐强 */
+    ];
+    var arch = archs[Math.floor(rnd() * archs.length)];
+    function energyAt(sec) {
+      var idx = Math.min(arch.length - 1, Math.floor(sec * arch.length / sections));
+      return arch[idx];
+    }
+    var B0 = Math.floor(sections * 0.42), B1 = Math.max(B0 + 1, Math.floor(sections * 0.72));
+
+    /* 2) 旋律：力度跟随能量；弱段减少装饰音；B 段抬高音区形成对比 */
+    var kept = [];
+    for (var i = 0; i < P.melody.length; i++) {
+      var n = P.melody[i];
+      var sec = Math.floor(n.t / 8);
+      var e = energyAt(sec);
+      if (e < 0.86 && n.tech && rnd() < 0.55) continue;
+      if (e < 0.80 && !n.tech && rnd() < 0.16) continue;
+      n.vel *= (0.72 + 0.5 * e);
+      if (sec >= B0 && sec < B1 && !n.tech && rnd() < 0.32) {
+        if (n.midi < root + (OCT || 24) + 5) n.midi += 12;        /* B 段换音区（少量，避免乱跳） */
+      }
+      kept.push(n);
+    }
+    P.melody = kept;
+
+    /* 3) B 段加一条长音副旋律（和声骨干），制造层次 */
+    if (P.chords && P.chords.length) {
+      var added = 0;
+      for (var c = 0; c < P.chords.length && added < 8; c++) {
+        var ch = P.chords[c];
+        var csec = Math.floor(ch.t / 8);
+        if (csec < B0 || csec >= B1) continue;
+        if (c % 2 !== 0 || rnd() < 0.35) continue;               /* 隔一个和弦、少量点缀 */
+        var ms = ch.midis || [];
+        if (ms.length < 2) continue;
+        P.counter = P.counter || [];
+        P.counter.push({ t: ch.t, midi: ms[1] - 12, vel: 0.17, dur: 3.6 });
+        added++;
+      }
+    }
+
+    /* 4) 渐弱收尾：最后两段时值拉伸 1.12 倍，并补终止和弦 */
+    var codaT = Math.max(0, (sections - 2) * 8);
+    function stretch(arr) {
+      for (var k = 0; k < arr.length; k++) {
+        var ev = arr[k];
+        if (ev.t >= codaT) ev.t = codaT + (ev.t - codaT) * 1.14;
+      }
+    }
+    stretch(P.melody); stretch(P.chords || []); stretch(P.arp || []); stretch(P.bassline || []);
+    if (P.chords && P.chords.length) {
+      var lastCh = P.chords[P.chords.length - 1];
+      var endT = Math.max(codaT + 8, lastCh.t + 4);
+      var endMs = lastCh.midis || [];
+      P.chords.push({ t: endT, midis: endMs.map(function (m) { return m + 12; }), vel: 0.5 });
+      if (P.melody.length) {
+        var lastNote = P.melody[P.melody.length - 1];
+        P.melody.push({ t: endT + 0.4, midi: root + scale[0] + (OCT || 24), vel: 0.42, dur: 2.2 });
+      }
+    }
+  }
+
   /* 散-慢-中-快-散：按段落伸缩时间，像真人在弹而不是节拍器 */
   function warpTime(events, sections, shape) {
     if (!events || !events.length || !shape || !shape.length) return { events: events, total: 0 };
@@ -4455,6 +4523,7 @@
       for (var spx = 0; spx < sparkles.length; spx++) sparkles[spx].vel *= style.sparkle;
     }
     melody = applyIdioms(melody, chords, inst, rnd);
+    shapeArrangement({ melody: melody, chords: chords, arp: arp, bassline: bassline, counter: counter, sparkles: sparkles }, sections, rnd, style, root, scale, OCT);
     /* 乐器专属编配：琵琶/古筝这类独奏乐器，减少伴奏堆叠、加扫弦与轮指 */
     var arr = INST_ARRANGE[inst] || null;
     if (arr) {
