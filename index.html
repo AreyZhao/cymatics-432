@@ -9337,6 +9337,11 @@
         var est = estimateTuningA4(buf);
         var a4 = est.ok ? est.a4 : 440;
         var diff = Math.abs(a4 - 432);
+        if (!est.ok) {
+          /* 纯打击乐/噪声/无明显音高：没有可校准的基准，不转换 */
+          playMusicElement(file, 1, '没有检测到明确音准（可能是打击乐/噪声），未转换');
+          return;
+        }
         /* 本来就接近 432Hz：不转换，直接播放 */
         if (est.ok && diff <= 2.2) {
           if (mode === 'keep') playMusicBuffer(buf, c, '检测到已经约 432Hz（A4≈' + a4.toFixed(1) + '），未转换');
