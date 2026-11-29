@@ -8523,7 +8523,7 @@
     for (i = 0; i < n; i++) energy += (buf[i] - mean) * (buf[i] - mean);
     if (energy < 1e-6) return { hz: 0, conf: 0 };
     var minLag = 2;                       /* 不设上限，一直到奈奎斯特 */
-    var maxLag = Math.min(n - 2, Math.floor(sr / 55));
+    var maxLag = Math.min(n - 2, Math.floor(sr / 12));   /* 下限也放开，低到 ~12Hz */
     var acf = new Float32Array(maxLag + 2);
     var best = 0, bestLag = 0, lag, c, e1, e2, a, b;
     for (lag = minLag; lag <= maxLag; lag++) {
@@ -8542,9 +8542,13 @@
     for (lag = minLag + 1; lag < maxLag; lag++) {
       if (acf[lag] >= acf[lag - 1] && acf[lag] >= acf[lag + 1] && acf[lag] >= best * 0.88) { pick = lag; break; }
     }
-    var hz = sr / pick;
-    /* 不设任何上限；过低才折回可听乐音范围 */
-    while (hz < 20) { hz *= 2; }
+    /* 抛物线插值：修正整数 lag 带来的高频误差 */
+    var y0 = acf[pick - 1] || 0, y1 = acf[pick], y2 = acf[pick + 1] || 0;
+    var den = y0 - 2 * y1 + y2;
+    var frac = Math.abs(den) > 1e-9 ? 0.5 * (y0 - y2) / den : 0;
+    if (frac > 0.5) frac = 0.5; if (frac < -0.5) frac = -0.5;
+    var hz = sr / (pick + frac);
+    /* 上下限都不设：检测到什么就是什么 */
     return { hz: hz, conf: best };
   }
 
@@ -10279,14 +10283,14 @@
         var cenHz = (cenNum / cenDen) * binHz * 1.15;
         cenHz = clamp(cenHz, 0, 1000000);
         /* 显示用：优先用检测到的基频（乐音），质心只作为无基频时的兜底 */
-        var pitchOk = state.pitchConf > 0.45 && state.pitchHz > 20;
+        var pitchOk = state.pitchConf > 0.45 && state.pitchHz > 0;
         var hz;
         if (pitchOk) {
           hz = state.pitchHz;
         } else if (state.musicOn || state.sysOn) {
           /* 播歌/系统声是复音：取全频段最响的峰当作"听到的音高" */
           var peakBin = 0, peakMag = 0;
-          var binLo = Math.max(1, Math.floor(40 / binHz));
+          var binLo = 1;
           var binHi = audioData.length - 2;      /* 峰值搜索覆盖整个频谱 */
           for (var pb = binLo; pb <= binHi; pb++) {
             if (audioData[pb] > peakMag) { peakMag = audioData[pb]; peakBin = pb; }
@@ -10298,12 +10302,12 @@
             if (delta > 0.5) delta = 0.5; if (delta < -0.5) delta = -0.5;
             hz = (peakBin + delta) * binHz;
           } else {
-            hz = clamp(cenHz, 20, 22050);
+            hz = cenHz;
           }
         } else {
-          hz = clamp(cenHz, 20, 22050);
+          hz = cenHz;
         }
-        hz = clamp(hz, 20, 22050);
+        hz = Math.max(0, hz);
         if (!state.audioHz) state.audioHz = hz;
         var follow = pitchOk ? Math.min(1, dt * 9) : Math.min(1, dt * 4);
         state.audioHz += (hz - state.audioHz) * follow;
