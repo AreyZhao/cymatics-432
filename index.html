@@ -477,11 +477,12 @@
   .tech-hint{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:8px;line-height:1.5;color:rgba(255,245,220,.66);pointer-events:none;text-shadow:0 1px 3px #000;padding:0 4px 2px}
   .tech-float{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%) scale(.9);font-size:13px;font-weight:600;letter-spacing:.08em;color:#fff4cf;opacity:0;pointer-events:none;text-shadow:0 0 12px rgba(255,206,120,.9),0 2px 6px #000;transition:opacity .16s,transform .16s}
   .tech-float.on{opacity:1;transform:translate(-50%,-50%) scale(1.06)}
-  #learnBar{position:fixed;left:50%;top:calc(20% + 34px);transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:999px;background:rgba(16,14,24,.62);border:1px solid rgba(255,240,205,.18);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  #learnBar{position:fixed;z-index:59;display:flex;align-items:center;gap:4px;padding:3px 6px;border-radius:999px;background:rgba(16,14,24,.5);border:1px solid rgba(255,240,205,.14);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transform:translate(-50%,0);opacity:.5;transition:opacity .25s;pointer-events:auto}
+  #learnBar:hover,#learnBar.act{opacity:1}
   #learnBar[hidden]{display:none}
-  #learnBar button{width:30px;height:26px;border-radius:999px;border:1px solid rgba(255,240,205,.22);background:rgba(255,255,255,.06);color:#ffe9b0;font-size:13px;line-height:1;padding:0}
+  #learnBar button{width:26px;height:22px;border-radius:999px;border:1px solid rgba(255,240,205,.2);background:rgba(255,255,255,.05);color:#ffe9b0;font-size:11px;line-height:1;padding:0}
   #learnBar button.on{background:rgba(255,214,130,.28);border-color:rgba(255,214,130,.6)}
-  #learnBar span{font-size:9.5px;letter-spacing:.02em;color:rgba(255,240,205,.72);white-space:nowrap}
+  #learnBar span{font-size:9px;letter-spacing:.02em;color:rgba(255,240,205,.62);white-space:nowrap}
   .gs-tech-hint{padding:7px 9px;border-top:1px solid rgba(255,255,255,.08);font-size:10px;line-height:1.65;color:rgba(255,240,205,.8)}
   .gs-tech-hint b{color:#ffe9b0;font-weight:600}
   .gs-float-note{position:absolute;z-index:6;pointer-events:none;transform:translate(-50%,-50%);font-size:14px;font-weight:600;color:#ffeec2;text-shadow:0 0 10px rgba(255,220,150,.9),0 0 22px rgba(255,190,90,.6);animation:gsFloat .8s ease-out forwards}
@@ -3624,7 +3625,10 @@
     var compPick = others.length ? others[Math.floor(rndSel() * others.length)] : lead;
     var compInst = (opts.comp && opts.comp !== lead) ? opts.comp : compPick;
     var sparkInst = compInst;
-    var solo = rndSel() < (style.soloChance || 0.3);
+    var arrProf = INST_ARRANGE[lead] || null;
+    var soloDraw = (style.soloChance || 0.3);
+    if (arrProf) soloDraw = Math.max(soloDraw, arrProf.soloChance || 0);
+    var solo = rndSel() < soloDraw;
     var mode = solo ? 'solo' : (rndSel() < 0.5 ? 'duo' : 'ensemble');
     var inst = lead;
     var scalePool = [style.scale].concat(style.altScales || []);
@@ -3920,6 +3924,42 @@
       for (var spx = 0; spx < sparkles.length; spx++) sparkles[spx].vel *= style.sparkle;
     }
     melody = applyIdioms(melody, chords, inst, rnd);
+    /* 乐器专属编配：琵琶/古筝这类独奏乐器，减少伴奏堆叠、加扫弦与轮指 */
+    var arr = INST_ARRANGE[inst] || null;
+    if (arr) {
+      if (arr.padCut > 1) chords = chords.filter(function (c3, i3) { return i3 % arr.padCut === 0; });
+      if (arr.arpCut > 1) arp = arp.filter(function (a5, i5) { return i5 % arr.arpCut === 0; });
+      if (arr.counterCut > 1) counter = counter.filter(function (c5, i5) { return i5 % arr.counterCut === 0; });
+      if (arr.bassCut > 1) bassline = bassline.filter(function (b3, i3) { return i3 % arr.bassCut === 0; });
+      /* 扫弦：在每段的强拍上用和弦音一次性扫出去 */
+      if (arr.strum > 0 && chords.length) {
+        for (var sc3 = 0; sc3 < chords.length; sc3++) {
+          var ch3 = chords[sc3];
+          if (!ch3 || !ch3.midis || ch3.midis.length < 2) continue;
+          if (ch3.t % (arr.strumAt || 8) > 0.6) continue;
+          if (rnd() > arr.strum) continue;
+          var ms3 = ch3.midis.slice(0, 4);
+          for (var mq = 0; mq < ms3.length; mq++) {
+            melody.push({ t: ch3.t + mq * 0.022, midi: (ms3[mq] < root + OCT ? ms3[mq] + 12 : ms3[mq]), vel: (ch3.vel || 0.5) * (0.85 - mq * 0.08), tech: 'strum' });
+          }
+        }
+      }
+      /* 轮指：把长音补成一串快速同音（琵琶最有辨识度的技法） */
+      if (arr.tremBoost > 0) {
+        var baseMel = melody.slice().sort(function (a6, b6) { return a6.t - b6.t; });
+        for (var ti3 = 0; ti3 < baseMel.length; ti3++) {
+          var nb3 = baseMel[ti3], nn3 = baseMel[ti3 + 1];
+          var gap3 = nn3 ? (nn3.t - nb3.t) : 0.9;
+          if (nb3.tech === 'strum' || !(nb3.vel > 0.28)) continue;
+          if (gap3 < 0.72) continue;
+          if (rnd() > arr.tremBoost) continue;
+          var reps3 = Math.min(5, Math.max(2, Math.floor(gap3 / 0.085)));
+          for (var rp3 = 1; rp3 <= reps3; rp3++) {
+            melody.push({ t: nb3.t + rp3 * 0.075, midi: nb3.midi, vel: nb3.vel * (0.5 + 0.3 * rnd()), tech: 'trem' });
+          }
+        }
+      }
+    }
     if (style.swing) {
       for (var swx = 0; swx < melody.length; swx++) if (swx % 2 === 1) melody[swx].t += style.swing;
     }
@@ -3972,13 +4012,14 @@
   /* ===== 自适应学习：偏好权重 + 动机权重，随使用自我迭代 ===== */
   var LEARN_KEY = 'cz_learn_v2';
   var LEARN_DIM = 16;
-  var learn = { n: 0, w: [], motif: {}, stylePref: {}, likes: 0, dislikes: 0 };
+  var learn = { n: 0, w: [], motif: {}, stylePref: {}, likes: 0, dislikes: 0, streak: 0, recent: [], lastStyle: null };
   (function initLearn() {
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(LEARN_KEY) || 'null'); } catch (e) { raw = null; }
     if (raw && raw.w && raw.w.length === LEARN_DIM) {
       learn.n = raw.n || 0; learn.w = raw.w; learn.motif = raw.motif || {};
       learn.stylePref = raw.stylePref || {}; learn.likes = raw.likes || 0; learn.dislikes = raw.dislikes || 0;
+      learn.streak = raw.streak || 0; learn.recent = raw.recent || []; learn.lastStyle = raw.lastStyle || null;
     } else {
       learn.w = [];
       for (var i = 0; i < LEARN_DIM; i++) learn.w.push(0);
@@ -4040,6 +4081,21 @@
   }
   function learnFeedback(pc, reward) {
     if (!pc) return;
+    /* 记录连击与近况：连续不喜欢要能及时兜底，而不是把模型带偏 */
+    learn.recent.push(reward > 0 ? 1 : -1);
+    if (learn.recent.length > 40) learn.recent.shift();
+    learn.streak = reward > 0 ? 0 : (learn.streak + 1);
+    var stId = pc.styleId || 'aurora';
+    var sp = learn.stylePref[stId] || (learn.stylePref[stId] = { like: 0, dislike: 0 });
+    if (reward > 0) sp.like++; else if (reward < -0.05) sp.dislike++;
+    learn.lastStyle = stId;
+    /* 连续 5 次不喜欢：判定"口味没被理解"，软重置回中性，重新探索 */
+    if (learn.streak >= 5) {
+      for (var w2 = 0; w2 < LEARN_DIM; w2++) learn.w[w2] *= 0.25;
+      for (var mk3 in learn.motif) learn.motif[mk3] *= 0.3;
+      learn.streak = 0;
+      toast('👎 连续不喜欢：已把偏好回退到中性，换风格继续探索', 2600);
+    }
     var f = featuresOf(pc);
     var pred = learnPred(f);
     var lr = 0.16;
@@ -4075,7 +4131,16 @@
     return Math.max(0.15, 1 + b * 0.55);
   }
   function learnBlend() {
-    return Math.min(26, learn.n * 2.6);
+    /* 没有点赞、或踩远多于赞时降低学习权重，避免"全踩"把生成带偏 */
+    var likesRatio = learn.likes / Math.max(1, learn.likes + learn.dislikes);
+    var trust = Math.max(0.15, Math.min(1, likesRatio * 1.6));
+    return Math.min(26, learn.n * 2.6) * trust;
+  }
+  /* 连续踩时优先换风格；被踩最多的风格降权 */
+  function styleScoreForRotation(id) {
+    var sp = learn.stylePref[id];
+    if (!sp) return 1;
+    return Math.max(0.08, (sp.like + 1.2) / (sp.dislike + 1.2));
   }
 
   /* 生成多版候选，按乐感打分择优；生成慢一点没关系，质量优先 */
@@ -4127,7 +4192,7 @@
       getLibrary: function () { return library; },
       getOrig: function () { return orig; },
       learn: learn, learnFeedback: learnFeedback, learnScore: learnScore, featuresOf: featuresOf,
-      saveLearn: saveLearn, resetLearn: function () { learn.n = 0; learn.likes = 0; learn.dislikes = 0; learn.motif = {}; for (var i = 0; i < LEARN_DIM; i++) learn.w[i] = 0; saveLearn(); renderLearnBar(); }
+      saveLearn: saveLearn, learnBlend: learnBlend, styleScoreForRotation: styleScoreForRotation, resetLearn: function () { learn.n = 0; learn.likes = 0; learn.dislikes = 0; learn.motif = {}; for (var i = 0; i < LEARN_DIM; i++) learn.w[i] = 0; saveLearn(); renderLearnBar(); }
     };
   } catch (e) {}
 
@@ -4275,6 +4340,35 @@
     else if (pick === 'repeat') hit(0.055, 0, vel * 0.4);
     else if (pick === 'ghost') hit(0.01, 0, vel * 0.18);
   }
+
+  /* ===== 乐器专属编配：独奏曲不是"旋律+和弦铺底+琶音"，要按乐器本身写法 ===== */
+  var INST_ARRANGE = {
+    pipa: {
+      name: '琵琶',
+      soloChance: 0.55,        /* 更多独奏，少伴奏堆叠 */
+      padCut: 3,               /* 和声铺底只留 1/3 */
+      arpCut: 2,               /* 琶音减半 */
+      counterCut: 4,           /* 对位只留点缀 */
+      bassCut: 2,
+      strum: 0.55,             /* 扫弦概率 */
+      tremBoost: 0.26,         /* 长音轮指概率 */
+      strumAt: 8,              /* 每 8 拍一个扫弦乐句 */
+      rubato: 0.045
+    },
+    guzheng: {
+      name: '古筝',
+      soloChance: 0.45,
+      padCut: 2,
+      arpCut: 2,
+      counterCut: 4,
+      bassCut: 3,
+      strum: 0.3,
+      tremBoost: 0.2,
+      strumAt: 8,
+      rubato: 0.03
+    },
+    erhu: { name: '二胡', soloChance: 0.6, padCut: 3, arpCut: 3, counterCut: 4, bassCut: 3, strum: 0, tremBoost: 0.2, strumAt: 0, rubato: 0.05 }
+  };
 
   /* ===== 乐器演奏法：不同乐器的加花、轮指、扫弦、滑音、揉弦、泛音 ===== */
   var INST_PERF = {
@@ -6542,7 +6636,22 @@
   function restartSeq() {
     learnImplicit();
     stopSeq();
-    var sid = resolveStyleId();
+    var sid;
+    var recentNeg = learn.recent.length >= 6 && learn.recent.slice(-6).every(function (r) { return r < 0; });
+    if ((learn.streak >= 2 || recentNeg) && !(state.genStyle && state.genStyle !== 'auto')) {
+      /* 连续不喜欢：避开刚听的风格，按偏好权重抽新风格 */
+      var poolS = STYLES.filter(function (x) { return x.id !== learn.lastStyle; });
+      var totS = 0, iS;
+      for (iS = 0; iS < poolS.length; iS++) totS += styleScoreForRotation(poolS[iS].id);
+      var rS = Math.random() * totS;
+      sid = poolS[0].id;
+      for (iS = 0; iS < poolS.length; iS++) {
+        rS -= styleScoreForRotation(poolS[iS].id);
+        if (rS <= 0) { sid = poolS[iS].id; break; }
+      }
+    } else {
+      sid = resolveStyleId();
+    }
     var seed = ((Date.now() * 2654435761) >>> 0);
     var title = pickName();
     var userInst = (state.instrument && state.instrument !== 'musicbox') ? state.instrument : null;
@@ -6572,11 +6681,32 @@
       nowTitle.style.top = '20%';
       nowTitle.style.transform = 'translate(-50%,-50%)';
     }
+    placeLearnBar();
+  }
+  function placeLearnBar() {
+    if (!learnBar || !nowTitle || learnBar.hidden) return;
+    var r = nowTitle.getBoundingClientRect();
+    var top = r.bottom + 4;
+    var left = r.left + r.width / 2;
+    if (top > window.innerHeight - 150) top = r.top - 30;
+    learnBar.style.top = Math.max(56, top) + 'px';
+    learnBar.style.left = Math.max(72, Math.min(window.innerWidth - 72, left)) + 'px';
   }
   var learnBar = $('learnBar'), learnInfo = $('learnInfo');
+  if (nowTitle) nowTitle.addEventListener('click', function () {
+    if (!learnBar || learnBar.hidden) return;
+    learnBar.classList.add('act');
+    placeLearnBar();
+    clearTimeout(learnBar._t);
+    learnBar._t = setTimeout(function () { learnBar.classList.remove('act'); }, 4200);
+  });
+  window.addEventListener('resize', placeLearnBar);
   function renderLearnBar() {
     if (!learnBar) return;
-    var tip = learn.n < 2 ? '点 👍 / 👎 教我' : ('已学 ' + learn.n + ' 首 · 👍' + learn.likes + ' 👎' + learn.dislikes);
+    var tip;
+    if (learn.n < 2) tip = '点 👍 / 👎 教我';
+    else if (learn.streak >= 2) tip = '连踩 ' + learn.streak + ' · 换风格中';
+    else tip = '已学 ' + learn.n + ' 首 · 👍' + learn.likes + ' 👎' + learn.dislikes;
     if (learnInfo) learnInfo.textContent = tip;
     var liked = state.currentPiece && state.currentPiece._liked;
     var hated = state.currentPiece && state.currentPiece._hated;
@@ -6593,6 +6723,12 @@
       var showLearn = !piece.medFreq && (piece.tag === '天籁' || piece.engine === 'piece432');
       learnBar.hidden = !showLearn;
       renderLearnBar();
+      if (showLearn) {
+        placeLearnBar();
+        learnBar.classList.add('act');
+        clearTimeout(learnBar._t);
+        learnBar._t = setTimeout(function () { learnBar.classList.remove('act'); }, 4200);
+      }
     }
   }
   function hideNowTitle() { if (nowTitle) nowTitle.hidden = true; if (learnBar) learnBar.hidden = true; hideTitleMenu(); }
@@ -6678,6 +6814,23 @@
       toast('已命名并收藏：<b>' + esc(item.name) + '</b>', 2600);
       hideTitleMenu();
     }));
+    row1.appendChild(addBtn('🧠 重置口味', function () {
+      learn.n = 0; learn.likes = 0; learn.dislikes = 0; learn.streak = 0; learn.recent = [];
+      learn.motif = {}; learn.stylePref = {};
+      for (var i = 0; i < LEARN_DIM; i++) learn.w[i] = 0;
+      saveLearn(); renderLearnBar();
+      toast('🧠 已重置偏好，重新开始学习', 2200);
+    }));
+    row1.appendChild(addBtn('👍 喜欢', function () {
+      var p = state.currentPiece;
+      if (p) { p._liked = true; p._hated = false; learnFeedback(p, 1); renderLearnBar(); }
+      toast('👍 记住了：这类更接近你想要的', 1600);
+    }));
+    row1.appendChild(addBtn('👎 不喜欢', function () {
+      var p = state.currentPiece;
+      if (p) { p._hated = true; p._liked = false; learnFeedback(p, -1); renderLearnBar(); }
+      toast('👎 记住了：下次少出这种', 1600);
+    }));
     row1.appendChild(addBtn('💾 保存', function () {
       var item = saveCurrentToLibrary();
       toast(item ? ('💾 已保存「' + esc(item.name) + '」') : '保存失败', 2200);
@@ -6744,6 +6897,7 @@
       nowTitle.style.top = y + 'px';
       nowTitle.style.transform = 'translate(-50%,-50%)';
       titlePos = { left: x, top: y };
+      placeLearnBar();
     });
     nowTitle.addEventListener('pointerup', function () {
       if (!drag) return;
