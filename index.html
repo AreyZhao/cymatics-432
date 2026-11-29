@@ -2315,7 +2315,7 @@
   ];
 
   var STYLES = [
-    { id: 'aurora', name: '极光 · 空灵', icon: '🌌', mood: '空灵', bpm: 96, bpmRange: [88, 104], scale: 'penta', drums: 'soft', wet: 0.78, octave: 24, bright: true, school: 'debussy', soloChance: 0.35, introBeats: 8, introTex: 0, altScales: ['dorian', 'minorPenta'], velScale: 0.95, liveliness: 1.35, gain: 2.4, arpChance: 0.5, sparkle: 2.2, legato: 1.02, wave: 0.4, waveCycles: 3, swing: 0.06, groove: 0.32, percLayer: 1, pats: [[0, 1, 2, 3, 4, 5, 6], [0, 0.5, 1.5, 2, 3, 4, 4.5, 5.5, 6], [0, 1.5, 2, 3, 3.5, 4.5, 5, 6]], motifs: ['clair','gymnopedie','gnossienne','arabesque','reverie','laFille','voiles','jardins','cathedrale','ravelPavane','jeuxDEau','maMere','miroirs','valseRavel','sakura','furusato','akatombo','kojo','mujige','fisherboat','erquan','moonPalace','highMountain','lull','drift','hover','chime','bells','aquarium','elephant','real_albeniz_0','real_albeniz_5','real_bach_10','real_bach_15','real_beethoven_20','real_beethoven_25','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','nn_000','nn_007','nn_014','nn_021','nn_028','nn_035','nn_042','nn_049','nn_056','nn_063','nn_070','nn_077','mdl_004','mdl_022','mdl_034','mdl_046','mdl_058','mdl_068','mdl_080','mdl_094','mdl_108','mdl_124','mdl_135','mdl_152'], instPool: ['flute', 'clarinet', 'harp', 'ep', 'piano', 'marimba', 'bell', 'musicbox', 'guzheng', 'bianzhong'],
+    { id: 'aurora', name: '极光 · 空灵', icon: '🌌', mood: '空灵', bpm: 162, bpmRange: [152, 170], scale: 'penta', drums: 'soft', wet: 0.78, octave: 24, bright: true, school: 'debussy', soloChance: 0.35, introBeats: 8, introTex: 0, altScales: ['dorian', 'minorPenta'], velScale: 0.95, liveliness: 1.92, gain: 2.4, arpChance: 0.5, sparkle: 2.2, legato: 1.05, wave: 0.4, waveCycles: 3, swing: 0.06, groove: 0.6, percLayer: 1, pats: [[0, 1, 2, 3, 4, 5, 6], [0, 0.5, 1.5, 2, 3, 4, 4.5, 5.5, 6], [0, 1.5, 2, 3, 3.5, 4.5, 5, 6]], motifs: ['clair','gymnopedie','gnossienne','arabesque','reverie','laFille','voiles','jardins','cathedrale','ravelPavane','jeuxDEau','maMere','miroirs','valseRavel','sakura','furusato','akatombo','kojo','mujige','fisherboat','erquan','moonPalace','highMountain','lull','drift','hover','chime','bells','aquarium','elephant','real_albeniz_0','real_albeniz_5','real_bach_10','real_bach_15','real_beethoven_20','real_beethoven_25','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','nn_000','nn_007','nn_014','nn_021','nn_028','nn_035','nn_042','nn_049','nn_056','nn_063','nn_070','nn_077','mdl_004','mdl_022','mdl_034','mdl_046','mdl_058','mdl_068','mdl_080','mdl_094','mdl_108','mdl_124','mdl_135','mdl_152'], instPool: ['flute', 'clarinet', 'harp', 'ep', 'piano', 'marimba', 'bell', 'musicbox', 'guzheng', 'bianzhong'],
       desc: '灵感：极光、彩虹与霞光——大地磁场的呼吸、雨后的七彩、日落的光带。音色：空灵通透、柔亮泛音，像光在夜空缓慢流动。结构：长句舒展、留白多，旋律如光带层层变幻，不堆叠。混音：大空间弥散混响、柔和延迟，高频泛起微光。统一氛围：和谐、奇幻、沉浸。',
       visual: { hex: '#b388ff', hue: 0.75 },
       game: { insts: ['flute', 'harp', 'guzheng'], scale: 'penta', tip: '五声慢板 · 长音铺展' } },
@@ -4610,7 +4610,7 @@
   /* ===== 风格微调：把生成参数暴露出来，用户可自行调 ===== */
   var TWEAK_KEYS = ['bpm', 'liveliness', 'groove', 'arpChance', 'legato', 'swing', 'wave', 'waveCycles', 'percLayer', 'velScale'];
   var TWEAK_SPECS = [
-    { key: 'bpm',        label: '速度 BPM',    min: 50,  max: 170, step: 1,    fmt: function (v) { return Math.round(v) + ' BPM'; } },
+    { key: 'bpm',        label: '速度 BPM',    min: 50,  max: 180, step: 1,    fmt: function (v) { return Math.round(v) + ' BPM'; } },
     { key: 'liveliness', label: '灵动度',      min: 0.6, max: 2.0, step: 0.05, fmt: function (v) { return v.toFixed(2); } },
     { key: 'groove',     label: '律动层',      min: 0,   max: 1.2, step: 0.05, fmt: function (v) { return v.toFixed(2); } },
     { key: 'arpChance',  label: '琶音密度',    min: 0,   max: 0.9, step: 0.05, fmt: function (v) { return v.toFixed(2); } },
@@ -5006,9 +5006,9 @@
     var inst = opts.instrument || (leanPool.length ? leanPool[Math.floor(rnd() * leanPool.length)] : 'piano');
     var prof = INST_PROFILES[inst] || { char: 'sustain' };
     var arrange = rnd();
-    var hasDrums = arrange < 0.62;
+    var hasDrums = opts.heal ? false : (arrange < 0.62);   /* 疗愈曲不出鼓 */
     var hasPad = false;                          // 彻底不要背景管弦铺底
-    var drumLead = prof.char === 'perc' ? true : (sid === 'pulse' ? rnd() < 0.7 : rnd() < 0.15);
+    var drumLead = opts.heal ? false : (prof.char === 'perc' ? true : (sid === 'pulse' ? rnd() < 0.7 : rnd() < 0.15));
     var compKind = 'none';
     var densityBase = sp.density + (prof.char === 'pluck' ? 0.06 : (prof.char === 'sustain' ? -0.04 : 0.02));
     var melody = [], chords = [], drums = [], sparkles = [], bassline = [], arp = [], counter = [];
@@ -10458,10 +10458,11 @@
     var pc = composeOriginalPiece({
       seed: ((Date.now() ^ (freq * 131)) >>> 0),
       styleId: styles[freq % 3],
-      bpm: 58,
+      bpm: 82 + Math.round(Math.random() * 10),   /* 疗愈主题：80–92 BPM */
       name: name,
       instrument: insts[freq % insts.length],
-      rootShift: shift
+      rootShift: shift,
+      heal: true
     });
     pc.medFreq = freq;
     pc.tag = '冥想';
