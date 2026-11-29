@@ -211,6 +211,31 @@
   }
   #nowTitle b{color:#fff;font-weight:600}
   #nowTitle:active{cursor:grabbing}
+  #nowTitle{opacity:var(--title-op,.5);transition:opacity .18s}
+  #nowTitle:hover,#nowTitle.act{opacity:1}
+  .nt-act{display:inline-flex;gap:4px;margin-left:8px;vertical-align:-1px}
+  .nt-act span{font-size:12px;opacity:.55;padding:0 2px;cursor:pointer}
+  .nt-act span.on{opacity:1;text-shadow:0 0 8px var(--accent)}
+  #titleMenu{opacity:var(--menu-op,.5);transition:opacity .18s;max-height:min(72vh,540px);overflow:auto;touch-action:none}
+  #titleMenu:hover{opacity:1}
+  .tm-top{display:flex;gap:6px;justify-content:flex-end;margin:-2px -2px 2px 0}
+  .tm-top .tm-btn{font-size:10.5px;padding:5px 8px;opacity:.9}
+  .tm-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .tm-grid .tm-btn{width:100%}
+  .tm-op{display:flex;flex-direction:column;gap:4px;padding:4px 2px 0}
+  .tm-op label{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted)}
+  .tm-op input[type=range]{flex:1;accent-color:var(--accent);height:16px}
+  .tm-op b{color:var(--accent);font-weight:600;min-width:30px;text-align:right}
+  .cw-wrap{display:flex;gap:10px;align-items:flex-start}
+  .cw-rail{display:flex;flex-direction:column;gap:6px;flex:0 0 86px}
+  .cw-rail button{appearance:none;border:1px solid var(--stroke);background:rgba(255,255,255,.04);color:var(--muted);font:inherit;font-size:11.5px;padding:9px 6px;border-radius:10px;text-align:center;cursor:pointer}
+  .cw-rail button.on{background:rgba(255,214,130,.18);border-color:rgba(255,214,130,.5);color:#ffe9b0;font-weight:600}
+  .cw-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+  .cw-body .sheet-item{width:100%}
+  .cw-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .cw-pair .sheet-item{width:100%}
+  .cw-sub{padding-left:8px;border-left:2px solid var(--stroke);display:flex;flex-direction:column;gap:6px}
+  .cw-sub[hidden]{display:none}
   #titleMenu{
     position:fixed; z-index:26; display:flex; flex-direction:column; gap:6px;
     padding:8px; border-radius:14px; border:1px solid var(--accent-line);
@@ -239,8 +264,10 @@
     padding:12px;background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
   }
   #lib.on{display:flex}
-  #medLib{position:fixed;inset:0;z-index:82;display:none;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  #medLib{position:fixed;inset:0;z-index:82;display:none;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.28);pointer-events:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   #medLib.on{display:flex}
+  #medLib .lib-panel{pointer-events:auto;position:relative;cursor:grab;max-height:72vh}
+  #lib .lib-panel{position:relative;cursor:grab;max-height:78vh}
   #medLib .lib-panel{width:min(500px,100%);max-height:86vh;display:flex;flex-direction:column;padding:14px;border-radius:18px;border:1px solid var(--stroke);background:rgba(9,12,17,.98);box-shadow:0 24px 70px rgba(0,0,0,.85)}
   .medlib-freq{font-size:11px;color:var(--accent);letter-spacing:.06em}
   .medlib-actions{display:flex;gap:6px;align-items:center;margin-left:auto;flex-shrink:0}
@@ -1158,6 +1185,9 @@
    * 状态
    * ============================================================ */
   var state = {
+    masterVol: 1.0,
+    masterMuted: false,
+    brainVol: 0.35,
     chineseTone: true,        /* 琵琶/古筝用中国合成音色，而不是三味线/日本筝采样 */
     tune432: 'rate',          /* 放歌时的 432Hz 校准：off / rate（变速）/ keep（保速） */
     gsScale: 'penta',
@@ -8539,7 +8569,22 @@
     learnBar.style.left = Math.max(72, Math.min(window.innerWidth - 72, left)) + 'px';
   }
   var learnBar = $('learnBar'), learnInfo = $('learnInfo');
-  if (nowTitle) nowTitle.addEventListener('click', function () {
+  if (nowTitle) nowTitle.addEventListener('click', function (e) {
+    var act = e.target && e.target.getAttribute && e.target.getAttribute('data-act');
+    if (act) {
+      e.preventDefault();
+      e.stopPropagation();
+      var p0 = state.currentPiece;
+      if (!p0) return;
+      if (act === 'like') { p0._liked = true; p0._hated = false; learnFeedback(p0, 1); }
+      else { p0._hated = true; p0._liked = false; learnFeedback(p0, -1); }
+      var lk = nowTitle.querySelector('.nt-like'), ht = nowTitle.querySelector('.nt-hate');
+      if (lk) lk.classList.toggle('on', !!p0._liked);
+      if (ht) ht.classList.toggle('on', !!p0._hated);
+      toast(act === 'like' ? '👍 记住了' : '👎 下次少出这种', 1500);
+      renderLearnBar();
+      return;
+    }
     if (!learnBar || learnBar.hidden) return;
     learnBar.classList.add('act');
     placeLearnBar();
@@ -8562,7 +8607,10 @@
   }
   function showNowTitle(piece) {
     if (!nowTitle) return;
-    nowTitle.innerHTML = '♪ <b>' + esc(piece.name) + '</b> · ' + styleById(piece.styleId).name;
+    var liked0 = piece._liked, hated0 = piece._hated;
+    nowTitle.innerHTML = '♪ <b>' + esc(piece.name) + '</b> · ' + styleById(piece.styleId).name
+      + '<span class="nt-act"><span class="nt-like' + (liked0 ? ' on' : '') + '" data-act="like">👍</span>'
+      + '<span class="nt-hate' + (hated0 ? ' on' : '') + '" data-act="hate">👎</span></span>';
     nowTitle.hidden = false;
     placeTitle();
     if (learnBar) {
@@ -8623,79 +8671,100 @@
     for (var i = 0; i < library.length; i++) if (library[i].id === p.id) return library[i];
     return null;
   }
+  /* 透明度：曲名 / 菜单，默认 50% */
+  var titleOpacity = 0.5, menuOpacity = 0.5;
+  try {
+    var tv = localStorage.getItem('cz_title_op'); if (tv !== null) titleOpacity = Math.max(0.15, Math.min(1, parseFloat(tv)));
+    var mv = localStorage.getItem('cz_menu_op'); if (mv !== null) menuOpacity = Math.max(0.15, Math.min(1, parseFloat(mv)));
+  } catch (e) {}
+  function applyOpacity() {
+    document.documentElement.style.setProperty('--title-op', titleOpacity);
+    document.documentElement.style.setProperty('--menu-op', menuOpacity);
+  }
+  applyOpacity();
+
+  /* 菜单拖动 */
+  var menuDrag = null;
+  function bindMenuDrag() {
+    if (!titleMenu) return;
+    titleMenu.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('button,input,select,label')) return;
+      var r = titleMenu.getBoundingClientRect();
+      menuDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      titleMenu.style.transition = 'none';
+      try { titleMenu.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    titleMenu.addEventListener('pointermove', function (e) {
+      if (!menuDrag) return;
+      e.preventDefault();
+      var x = Math.max(6, Math.min(window.innerWidth - 60, e.clientX - menuDrag.dx));
+      var y = Math.max(6, Math.min(window.innerHeight - 60, e.clientY - menuDrag.dy));
+      titleMenu.style.left = x + 'px';
+      titleMenu.style.top = y + 'px';
+    });
+    titleMenu.addEventListener('pointerup', function () {
+      if (!menuDrag) return;
+      menuDrag = null;
+      titleMenu.style.transition = '';
+      try {
+        localStorage.setItem('cz_menu_pos', JSON.stringify({
+          left: parseFloat(titleMenu.style.left) || 0,
+          top: parseFloat(titleMenu.style.top) || 0
+        }));
+      } catch (e) {}
+    });
+  }
+
   function toggleTitleMenu() {
     if (!titleMenu || !nowTitle || nowTitle.hidden) return;
     if (!titleMenu.hidden) { hideTitleMenu(); return; }
     var r = nowTitle.getBoundingClientRect();
     titleMenu.innerHTML = '';
     titleMenu.hidden = false;
-    var instOpen = false;
-    function addBtn(label, fn) {
+
+    function addBtn(label, fn, cls) {
       var b = document.createElement('button');
-      b.className = 'tm-btn';
+      b.className = 'tm-btn' + (cls ? ' ' + cls : '');
       b.textContent = label;
       b.addEventListener('click', function (e) { e.stopPropagation(); fn(); });
       return b;
     }
-    var row1 = document.createElement('div');
-    row1.className = 'tm-row';
-    row1.appendChild(addBtn('⭐ 收藏', function () {
-      var wasLive = !(state.currentPiece && state.currentPiece.id);
-      var item = saveCurrentToLibrary();
-      if (!item) { hideTitleMenu(); return; }
-      item.preset = true;
-      saveLibrary();
-      if (state.currentPiece && wasLive) {
-        state.currentPiece.id = item.id;
-        state.currentPiece.name = item.name;
-        showNowTitle(state.currentPiece);
-      }
-      renderLibrary();
-      toast('已命名并收藏：<b>' + esc(item.name) + '</b>', 2600);
-      hideTitleMenu();
-    }));
-    row1.appendChild(addBtn('🧠 重置口味', function () {
-      learn.n = 0; learn.likes = 0; learn.dislikes = 0; learn.streak = 0; learn.recent = [];
-      learn.motif = {}; learn.stylePref = {};
-      for (var i = 0; i < LEARN_DIM; i++) learn.w[i] = 0;
-      saveLearn(); renderLearnBar();
-      toast('🧠 已重置偏好，重新开始学习', 2200);
-    }));
-    row1.appendChild(addBtn('👍 喜欢', function () {
-      var p = state.currentPiece;
-      if (p) { p._liked = true; p._hated = false; learnFeedback(p, 1); renderLearnBar(); }
-      toast('👍 记住了：这类更接近你想要的', 1600);
-    }));
-    row1.appendChild(addBtn('👎 不喜欢', function () {
-      var p = state.currentPiece;
-      if (p) { p._hated = true; p._liked = false; learnFeedback(p, -1); renderLearnBar(); }
-      toast('👎 记住了：下次少出这种', 1600);
-    }));
-    row1.appendChild(addBtn('💾 保存', function () {
+
+    /* 右上角固定：精选 / 回收站 */
+    var topRow = document.createElement('div');
+    topRow.className = 'tm-top';
+    topRow.appendChild(addBtn('⭐ 精选', function () { hideTitleMenu(); libFilter = 'preset'; closeSheet(); openLibrary(); }));
+    topRow.appendChild(addBtn('🗑 回收站', function () { hideTitleMenu(); libFilter = 'trash'; closeSheet(); openLibrary(); }));
+    titleMenu.appendChild(topRow);
+
+    /* 曲库 / 冥想曲库 并排 */
+    var libGrid = document.createElement('div');
+    libGrid.className = 'tm-grid';
+    libGrid.appendChild(addBtn('📚 曲库', function () { hideTitleMenu(); closeSheet(); openLibrary(); }));
+    libGrid.appendChild(addBtn('🧘 冥想曲库', function () { hideTitleMenu(); closeSheet(); openMedLib(); }));
+    titleMenu.appendChild(libGrid);
+
+    /* 保存 / 创作 */
+    var opRow = document.createElement('div');
+    opRow.className = 'tm-row';
+    opRow.appendChild(addBtn('💾 保存', function () {
       var item = saveCurrentToLibrary();
       toast(item ? ('💾 已保存「' + esc(item.name) + '」') : '保存失败', 2200);
       hideTitleMenu();
     }));
-    row1.appendChild(addBtn('📚 曲库', function () {
-      hideTitleMenu();
-      openLibrary();
-    }));
+    opRow.appendChild(addBtn('🎛 创作', function () { hideTitleMenu(); openSheet(); sheetGo('create'); }));
+    var instOpen = false;
+    var instRow = document.createElement('div');
+    instRow.className = 'tm-row tm-inst';
+    instRow.hidden = true;
     var instBtn = addBtn('🎹 乐器 ▾', function () {
       instOpen = !instOpen;
       instRow.hidden = !instOpen;
       instBtn.textContent = instOpen ? '🎹 收起 ▴' : '🎹 乐器 ▾';
     });
-    row1.appendChild(instBtn);
-    row1.appendChild(addBtn('🎛 创作', function () {
-      hideTitleMenu();
-      openSheet();
-      sheetGo('create');
-    }));
-    titleMenu.appendChild(row1);
+    opRow.appendChild(instBtn);
+    titleMenu.appendChild(opRow);
 
-    var instRow = document.createElement('div');
-    instRow.className = 'tm-row tm-inst';
-    instRow.hidden = true;   // 默认收起，只有点「乐器」才展开
     INSTRUMENTS.forEach(function (ins) {
       var b = document.createElement('button');
       b.className = 'tm-chip' + (state.instrument === ins.id ? ' on' : '');
@@ -8711,9 +8780,44 @@
     });
     titleMenu.appendChild(instRow);
 
-    titleMenu.style.left = Math.max(8, Math.min(window.innerWidth - 320, r.left)) + 'px';
-    titleMenu.style.top = Math.min(window.innerHeight - 150, r.bottom + 10) + 'px';
+    /* 透明度滑块 */
+    var opBox = document.createElement('div');
+    opBox.className = 'tm-op';
+    function opSlider(label, val, onInput) {
+      var wrap = document.createElement('label');
+      wrap.appendChild(document.createTextNode(label));
+      var inp = document.createElement('input');
+      inp.type = 'range'; inp.min = 15; inp.max = 100; inp.value = Math.round(val * 100);
+      var num = document.createElement('b'); num.textContent = Math.round(val * 100) + '%';
+      inp.addEventListener('input', function () {
+        var v = parseFloat(inp.value) / 100;
+        num.textContent = Math.round(v * 100) + '%';
+        onInput(v);
+      });
+      wrap.appendChild(inp); wrap.appendChild(num);
+      return wrap;
+    }
+    opBox.appendChild(opSlider('曲名透明度', titleOpacity, function (v) {
+      titleOpacity = v; applyOpacity();
+      try { localStorage.setItem('cz_title_op', String(v)); } catch (e) {}
+    }));
+    opBox.appendChild(opSlider('菜单透明度', menuOpacity, function (v) {
+      menuOpacity = v; applyOpacity();
+      try { localStorage.setItem('cz_menu_op', String(v)); } catch (e) {}
+    }));
+    titleMenu.appendChild(opBox);
+
+    /* 位置：优先用上次拖动位置，否则贴在曲名下方并自动收进屏幕 */
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem('cz_menu_pos') || 'null'); } catch (e) {}
+    var mw = Math.min(window.innerWidth - 16, 320 + 24);
+    var left = saved ? saved.left : Math.max(8, Math.min(window.innerWidth - mw - 8, r.left));
+    var top = saved ? saved.top : Math.min(window.innerHeight - 180, r.bottom + 10);
+    titleMenu.style.left = left + 'px';
+    titleMenu.style.top = top + 'px';
+    bindMenuDrag();
   }
+
   document.addEventListener('pointerdown', function (e) {
     if (titleMenu && !titleMenu.hidden && e.target !== nowTitle && !titleMenu.contains(e.target)) hideTitleMenu();
   }, true);
@@ -8883,7 +8987,7 @@
     var box = $('libFilters');
     if (!box) return;
     box.innerHTML = '';
-    var all = [{ id: 'all', name: '全部', icon: '♪' }, { id: 'preset', name: '精选', icon: '⭐' }, { id: 'med', name: '冥想', icon: '🧘' }, { id: 'trash', name: '回收站', icon: '🗑️' }].concat(STYLES);
+    var all = [{ id: 'all', name: '全部', icon: '♪' }, { id: 'preset', name: '精选', icon: '⭐' }, { id: 'trash', name: '回收站', icon: '🗑️' }].concat(STYLES);
     all.forEach(function (st) {
       var b = document.createElement('button');
       b.className = 'lib-btn' + (libFilter === st.id ? ' primary' : '');
@@ -9228,6 +9332,34 @@
     }
     sel.items.forEach(function (it) { list.appendChild(medRow(it, false)); });
   }
+  /* 弹层可拖动（曲库 / 冥想曲库），不占满屏 */
+  (function bindPanelDrag() {
+    ['lib', 'medLib'].forEach(function (pid) {
+      var host = document.getElementById(pid);
+      if (!host) return;
+      var panel = host.querySelector('.lib-panel');
+      if (!panel) return;
+      var drag = null;
+      panel.addEventListener('pointerdown', function (e) {
+        if (e.target.closest('button,input,select')) return;
+        var r = panel.getBoundingClientRect();
+        drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      });
+      panel.addEventListener('pointermove', function (e) {
+        if (!drag) return;
+        e.preventDefault();
+        var x = Math.max(4, Math.min(window.innerWidth - 80, e.clientX - drag.dx));
+        var y = Math.max(4, Math.min(window.innerHeight - 60, e.clientY - drag.dy));
+        host.style.alignItems = 'flex-start';
+        host.style.justifyContent = 'flex-start';
+        panel.style.position = 'fixed';
+        panel.style.left = x + 'px';
+        panel.style.top = y + 'px';
+      });
+      panel.addEventListener('pointerup', function () { drag = null; });
+    });
+  })();
+
   function openMedLib() {
     loadLibrary();
     loadTrash();
@@ -10519,7 +10651,9 @@
     var wcs = document.querySelectorAll('.wave-chip');
     for (var i = 0; i < wcs.length; i++) {
       (function (b) {
-        b.addEventListener('click', function () { createWaveMusic(b.dataset.wave); });
+        b.addEventListener('click', function () {
+          if (window.Brain) Brain.toggle(b.dataset.wave);
+        });
       })(wcs[i]);
     }
   })();
@@ -10781,6 +10915,38 @@
       mkSub(box, (state.micOn && !state.humOn) ? '🎤 外音 · 开' : '🎤 外音', (state.micOn && !state.humOn) ? 'on' : '', function () { toggleMic(); renderSheet(); });
       mkSub(box, state.sysOn ? '🎧 系统声 · 开' : '🎧 系统声', state.sysOn ? 'on' : '', function () { toggleSys(); renderSheet(); });
       mkSub(box, state.musicOn ? '🎵 停播' : '🎵 放歌', state.musicOn ? 'on' : '', function () { var mb = $('musicBtn'); if (mb) mb.click(); renderSheet(); });
+      /* 整体音量 + 脑波音量 */
+      var volWrap = document.createElement('div');
+      volWrap.className = 'sheet-sub';
+      function volSlider(label, val, onInput) {
+        var row = document.createElement('label');
+        row.style.cssText = 'display:flex;align-items:center;gap:8px;font-size:11.5px;color:#cfd8e3;padding:4px 2px';
+        row.appendChild(document.createTextNode(label));
+        var inp = document.createElement('input');
+        inp.type = 'range'; inp.min = 0; inp.max = 100; inp.value = Math.round(val * 100);
+        inp.style.cssText = 'flex:1;accent-color:#ffd682;height:18px';
+        var num = document.createElement('b');
+        num.style.cssText = 'color:#ffe9b0;min-width:34px;text-align:right';
+        num.textContent = Math.round(val * 100) + '%';
+        inp.addEventListener('input', function () {
+          var v = parseFloat(inp.value) / 100;
+          num.textContent = Math.round(v * 100) + '%';
+          onInput(v);
+        });
+        row.appendChild(inp); row.appendChild(num);
+        return row;
+      }
+      volWrap.appendChild(volSlider('🔊 整体音量', state.masterVol, function (v) { setMasterVolume(v); }));
+      volWrap.appendChild(volSlider('🧠 脑波音量', state.brainVol, function (v) { Brain.setVolume(v); }));
+      box.appendChild(volWrap);
+      mkSub(box, '🔇 整体静音：' + (state.masterMuted ? '开' : '关'), state.masterMuted ? 'on' : '', function () {
+        toggleMasterMute();
+        renderSheet();
+      });
+      mkSub(box, '🧠 脑波：' + (Brain.current() ? (WAVES[Brain.current()] || {}).name : '关'), Brain.current() ? 'on' : '', function () {
+        if (Brain.current()) Brain.stop(); else Brain.toggle('alpha');
+        renderSheet();
+      });
       mkSub(box, '🪕 中国音色：' + (state.chineseTone ? '开' : '关'), state.chineseTone ? 'on' : '', function () {
         state.chineseTone = !state.chineseTone;
         try { localStorage.setItem('cz_chinese_tone', state.chineseTone ? '1' : '0'); } catch (e) {}
@@ -10888,49 +11054,88 @@
       });
       body.appendChild(rowi);
     } else if (id === 'create') {
-      var genNote = document.createElement('div');
-      genNote.className = 'sheet-note';
-      genNote.textContent = '生成 / 曲库';
-      body.appendChild(genNote);
-      body.appendChild(mkItem('🎲', '换一首', '生成并存入曲库', function () { restartSeq(); }));
-      body.appendChild(mkItem('🎨', '生成风格', state.genStyle === 'auto' ? '自动随机' : styleById(state.genStyle).name, function () { sheetGo('genstyle'); }));
-      body.appendChild(mkItem('⭐', '精选曲目', PRESET_PIECES.length + ' 首', function () { libFilter = 'preset'; closeSheet(); openLibrary(); }));
-      body.appendChild(mkItem('📚', '曲库', (library.length || 0) + ' 首', function () { closeSheet(); openLibrary(); }));
-      body.appendChild(mkItem('🧘', '冥想音乐', '疗愈频率曲目', function () { closeSheet(); openMedLib(); }));
-      function sheetNote(text) {
-        var d = document.createElement('div');
-        d.className = 'sheet-note';
-        d.textContent = text;
-        body.appendChild(d);
+      /* 侧边栏式布局：左分区，右内容 */
+      var cw = document.createElement('div');
+      cw.className = 'cw-wrap';
+      var rail = document.createElement('div');
+      rail.className = 'cw-rail';
+      var cwBody = document.createElement('div');
+      cwBody.className = 'cw-body';
+      cw.appendChild(rail); cw.appendChild(cwBody);
+      body.appendChild(cw);
+
+      var CW_SECS = [
+        { id: 'gen', label: '✨ 生成' },
+        { id: 'lib', label: '📚 曲库' },
+        { id: 'play', label: '🎼 演奏' },
+        { id: 'rec', label: '⏺ 录音' }
+      ];
+      var cwCur = 'gen';
+      var humOpen = false;
+
+      function cwItem(icon, title, sub, fn) {
+        var el = mkItem(icon, title, sub, fn);
+        el.style.width = '100%';
+        return el;
       }
-      body.appendChild(mkItem('🎚', '风格微调', '速度 / 灵动度 / 律动 / 琶音…', function () {
-        closeSheet();
-        if (window.__twOpen) window.__twOpen();
-      }));
-      sheetNote('演奏 / 记谱');
-      body.appendChild(mkItem('🎼', '简谱演奏', '输入数字谱，用琵琶/古筝演奏', function () {
-        closeSheet();
-        if (window.__jpOpen) window.__jpOpen();
-      }));
-      sheetNote('哼唱 / 录音');
-      body.appendChild(mkItem('🎤', state.humOn ? '哼唱 · 开' : '哼唱', state.humOn ? '正在收音' : '开启收音', function () {
-        toggleHum();
-        renderSheet();
-      }));
-      body.appendChild(mkItem('▶', '回放哼唱', state.humNotes.length ? state.humNotes.length + ' 个音' : '还没有', function () { playHum(); }));
-      body.appendChild(mkItem(rec.active ? '⏹' : '⏺', rec.active ? '停止并保存' : '录音', rec.active ? '录制中' : (state.recSecs ? state.recSecs + ' 秒' : '手动'), function () {
-        if (rec.active) { stopRec(); } else { startRec(state.recSecs); }
-        renderSheet();
-      }));
-      body.appendChild(mkItem('⏱', '录音时长', state.recSecs ? state.recSecs + ' 秒' : '手动', function () { sheetGo('recdur'); }));
-      body.appendChild(mkItem('🎼', 'TTA 编曲', '需要 TTA 服务', function () { humTTAGenerate(); }));
-      body.appendChild(mkItem('💾', '保存哼唱 MIDI', '', function () { saveHumMidi(); }));
-      body.appendChild(mkItem('🗑', '清除哼唱', '', function () {
-        state.humNotes = [];
-        state.humLastMidi = 0;
-        renderSheet();
-        toast('已清除哼唱', 1800);
-      }));
+      function cwPair(a, b) {
+        var g = document.createElement('div');
+        g.className = 'cw-pair';
+        g.appendChild(a); g.appendChild(b);
+        return g;
+      }
+      function renderCwBody() {
+        cwBody.innerHTML = '';
+        if (cwCur === 'gen') {
+          cwBody.appendChild(cwItem('🎲', '换一首', '生成并存入曲库', function () { restartSeq(); }));
+          cwBody.appendChild(cwPair(
+            cwItem('🎨', '生成风格', state.genStyle === 'auto' ? '自动随机' : styleById(state.genStyle).name, function () { sheetGo('genstyle'); }),
+            cwItem('🎚', '风格微调', '速度 / 灵动度 / 律动…', function () { closeSheet(); if (window.__twOpen) window.__twOpen(); })
+          ));
+        } else if (cwCur === 'lib') {
+          cwBody.appendChild(cwPair(
+            cwItem('📚', '曲库', (library.length || 0) + ' 首', function () { closeSheet(); openLibrary(); }),
+            cwItem('🧘', '冥想曲库', '疗愈频率曲目', function () { closeSheet(); openMedLib(); })
+          ));
+        } else if (cwCur === 'play') {
+          cwBody.appendChild(cwItem('🎼', '简谱演奏', '输入数字谱，用琵琶/古筝演奏', function () { closeSheet(); if (window.__jpOpen) window.__jpOpen(); }));
+          cwBody.appendChild(cwItem('🎤', state.humOn ? '哼唱 · 开' : '哼唱录音', humOpen ? '收起' : '点开操作', function () {
+            humOpen = !humOpen;
+            renderCwBody();
+          }));
+          var hs = document.createElement('div');
+          hs.className = 'cw-sub';
+          hs.hidden = !humOpen;
+          hs.appendChild(cwItem('🎙', state.humOn ? '关闭收音' : '开启收音', state.humOn ? '正在收音' : '', function () { toggleHum(); renderCwBody(); }));
+          hs.appendChild(cwItem('▶', '回放哼唱', state.humNotes.length ? state.humNotes.length + ' 个音' : '还没有', function () { playHum(); }));
+          hs.appendChild(cwItem('💾', '保存哼唱 MIDI', '', function () { saveHumMidi(); }));
+          hs.appendChild(cwItem('🗑', '清除哼唱', '', function () {
+            state.humNotes = []; state.humLastMidi = 0; renderCwBody(); toast('已清除哼唱', 1800);
+          }));
+          cwBody.appendChild(hs);
+        } else if (cwCur === 'rec') {
+          cwBody.appendChild(cwItem(rec.active ? '⏹' : '⏺', rec.active ? '停止并保存' : '录音',
+            rec.active ? '录制中' : (state.recSecs ? state.recSecs + ' 秒' : '手动'), function () {
+              if (rec.active) { stopRec(); } else { startRec(state.recSecs); }
+              renderCwBody();
+            }));
+          cwBody.appendChild(cwItem('⏱', '录音时长', state.recSecs ? state.recSecs + ' 秒' : '手动', function () { sheetGo('recdur'); }));
+          cwBody.appendChild(cwItem('🎼', 'TTA 编曲', '需要 TTA 服务', function () { humTTAGenerate(); }));
+        }
+      }
+      CW_SECS.forEach(function (sec) {
+        var b = document.createElement('button');
+        b.textContent = sec.label;
+        b.className = cwCur === sec.id ? 'on' : '';
+        b.addEventListener('click', function () {
+          cwCur = sec.id;
+          Array.prototype.forEach.call(rail.children, function (x) { x.className = ''; });
+          b.className = 'on';
+          renderCwBody();
+        });
+        rail.appendChild(b);
+      });
+      renderCwBody();
     } else if (id === 'genstyle') {
       var rowg = document.createElement('div');
       rowg.className = 'sheet-sub';
@@ -11771,6 +11976,10 @@
     var savedRec = localStorage.getItem('cz_recsecs');
     if (savedRec !== null) state.recSecs = parseInt(savedRec, 10) || 0;
     applyStyleTweaks();
+    var smv = localStorage.getItem('cz_master_vol'); if (smv !== null) state.masterVol = Math.max(0, Math.min(1, parseFloat(smv)));
+    state.masterMuted = localStorage.getItem('cz_master_mute') === '1';
+    var sbv = localStorage.getItem('cz_brain_vol'); if (sbv !== null) state.brainVol = Math.max(0.02, Math.min(1, parseFloat(sbv)));
+    setTimeout(function(){ if (window.__czVol) window.__czVol.apply(); }, 300);
     var savedCn = localStorage.getItem('cz_chinese_tone');
     if (savedCn !== null) state.chineseTone = savedCn !== '0';
     var savedTune = localStorage.getItem('cz_tune432');
@@ -11871,6 +12080,80 @@
     }
     return { play: play, stop: stop };
   })();
+
+  /* ================= 脑波音乐（独立开关 / 独立音量） ================= */
+  var Brain = (function () {
+    var nodes = null, cur = null, outGain = null;
+    function syncChips() {
+      var wcs = document.querySelectorAll('.wave-chip');
+      for (var i = 0; i < wcs.length; i++) wcs[i].classList.toggle('on', !!(cur && wcs[i].dataset.wave === cur));
+    }
+    function stop() {
+      if (!nodes) { cur = null; syncChips(); return; }
+      try {
+        var c = Audio.ctx();
+        outGain.gain.cancelScheduledValues(c.currentTime);
+        outGain.gain.setTargetAtTime(0.0001, c.currentTime, 0.25);
+        nodes.oscs.forEach(function (o) { try { o.stop(c.currentTime + 0.8); } catch (e) {} });
+      } catch (e) {}
+      nodes = null; cur = null; outGain = null;
+      syncChips();
+    }
+    function play(id) {
+      var wv = WAVES[id];
+      if (!wv) return;
+      stop();
+      Audio.ensure();
+      var c = Audio.ctx(), t = c.currentTime;
+      outGain = c.createGain();
+      outGain.gain.setValueAtTime(0.0001, t);
+      outGain.gain.linearRampToValueAtTime(Math.max(0.02, state.brainVol), t + 1.6);
+      outGain.connect(Audio.master());
+      var lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500; lp.Q.value = 0.5;
+      lp.connect(outGain);
+      var carrier = 190 + Math.round(Math.random() * 80);
+      var L = c.createOscillator(); L.type = 'sine'; L.frequency.value = carrier;
+      var R = c.createOscillator(); R.type = 'sine'; R.frequency.value = carrier + wv.beat;
+      var pL = c.createStereoPanner(); pL.pan.value = -1;
+      var pR = c.createStereoPanner(); pR.pan.value = 1;
+      var gL = c.createGain(); gL.gain.value = 0.5;
+      var gR = c.createGain(); gR.gain.value = 0.5;
+      L.connect(gL); gL.connect(pL); pL.connect(lp);
+      R.connect(gR); gR.connect(pR); pR.connect(lp);
+      L.start(); R.start();
+      nodes = { oscs: [L, R] };
+      cur = id;
+      syncChips();
+      toast('🧠 ' + wv.name + ' · ' + wv.range + '（' + wv.desc + '）独立播放中', 2600);
+    }
+    function toggle(id) { if (cur === id) stop(); else play(id); }
+    function setVolume(v) {
+      state.brainVol = v;
+      try { localStorage.setItem('cz_brain_vol', String(v)); } catch (e) {}
+      if (outGain) { try { outGain.gain.value = v; } catch (e) {} }
+    }
+    return { toggle: toggle, stop: stop, setVolume: setVolume, current: function () { return cur; } };
+  })();
+  window.Brain = Brain;
+
+  /* 整体音量 */
+  function applyMasterVolume() {
+    var v = state.masterMuted ? 0 : state.masterVol;
+    try { Audio.master().gain.value = v; } catch (e) {}
+  }
+  function setMasterVolume(v) {
+    state.masterVol = Math.max(0, Math.min(1, v));
+    state.masterMuted = false;
+    try { localStorage.setItem('cz_master_vol', String(state.masterVol)); } catch (e) {}
+    applyMasterVolume();
+  }
+  function toggleMasterMute() {
+    state.masterMuted = !state.masterMuted;
+    try { localStorage.setItem('cz_master_mute', state.masterMuted ? '1' : '0'); } catch (e) {}
+    applyMasterVolume();
+    toast(state.masterMuted ? '🔇 整体静音' : '🔊 整体音量已恢复', 1600);
+  }
+  window.__czVol = { set: setMasterVolume, mute: toggleMasterMute, apply: applyMasterVolume };
 
   /* ================= 音游（律动冥想） ================= */
 
