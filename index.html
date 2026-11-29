@@ -9303,7 +9303,30 @@
         cenHz = clamp(cenHz, 0, 1000000);
         /* 显示用：优先用检测到的基频（乐音），质心只作为无基频时的兜底 */
         var pitchOk = state.pitchConf > 0.45 && state.pitchHz > 45 && state.pitchHz < 1600;
-        var hz = pitchOk ? state.pitchHz : clamp(cenHz, 40, 1600);
+        var hz;
+        if (pitchOk) {
+          hz = state.pitchHz;
+        } else if (state.musicOn || state.sysOn) {
+          /* 播歌/系统声是复音，取 40–1300Hz 内最响的低频峰当作"听到的音高"，不再用频谱质心 */
+          var peakBin = 0, peakMag = 0;
+          var binLo = Math.max(1, Math.floor(40 / binHz));
+          var binHi = Math.min(audioData.length - 2, Math.ceil(1300 / binHz));
+          for (var pb = binLo; pb <= binHi; pb++) {
+            if (audioData[pb] > peakMag) { peakMag = audioData[pb]; peakBin = pb; }
+          }
+          if (peakBin > 0 && peakMag > 30) {
+            var aa0 = audioData[peakBin - 1] || 0, aa1 = audioData[peakBin], aa2 = audioData[peakBin + 1] || 0;
+            var denom = aa0 - 2 * aa1 + aa2;
+            var delta = Math.abs(denom) > 1e-6 ? 0.5 * (aa0 - aa2) / denom : 0;
+            if (delta > 0.5) delta = 0.5; if (delta < -0.5) delta = -0.5;
+            hz = (peakBin + delta) * binHz;
+          } else {
+            hz = clamp(cenHz, 40, 1600);
+          }
+        } else {
+          hz = clamp(cenHz, 40, 1600);
+        }
+        hz = clamp(hz, 40, 1600);
         if (!state.audioHz) state.audioHz = hz;
         var follow = pitchOk ? Math.min(1, dt * 9) : Math.min(1, dt * 4);
         state.audioHz += (hz - state.audioHz) * follow;
