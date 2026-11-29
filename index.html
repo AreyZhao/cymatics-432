@@ -1135,6 +1135,7 @@
    * 状态
    * ============================================================ */
   var state = {
+    tune432: 'rate',          /* 放歌时的 432Hz 校准：off / rate（变速）/ keep（保速） */
     gsScale: 'penta',
     freq: 432,
     m: 2,
@@ -8492,7 +8493,7 @@
    * 音频输入源：外音监听 / 本地音乐 / 天籁演算
    * ============================================================ */
   var micStream = null, analyser = null, audioData = null;
-  var musicEl = null, musicNode = null, musicURL = null;
+  var musicEl = null, musicNode = null, musicURL = null, musicSrc = null;
   var micBtn = $('micBtn'), autoBtn = $('autoBtn'), musicBtn = $('musicBtn');
   var musicFile = $('musicFile'), bpmTag = $('bpmTag');
   var sysBtn = $('sysBtn'), aiLine = $('aiLine');
@@ -9121,6 +9122,7 @@
   }
 
   function stopMusic() {
+    if (musicSrc) { try { musicSrc.stop(); } catch (e) {} try { musicSrc.disconnect(); } catch (e) {} musicSrc = null; }
     if (musicEl) { try { musicEl.pause(); } catch (e) {} }
     if (musicURL) { try { URL.revokeObjectURL(musicURL); } catch (e) {} musicURL = null; }
     if (musicNode) { try { musicNode.disconnect(); } catch (e) {} musicNode = null; }
@@ -9136,13 +9138,121 @@
     musicBtn.textContent = '🎵 放首歌';
   }
 
+  var TUNE_RATIO = 432 / 440;                 /* A4 440 -> 432 */
+
+  /* 线性重采样（改变音高与时长） */
+  function resamplePcm(pcm, ratio) {
+    var n = Math.max(1, Math.round(pcm.length / ratio));
+    var out = new Float32Array(n);
+    for (var i = 0; i < n; i++) {
+      var x = i * ratio, i0 = Math.floor(x), f = x - i0;
+      var a = pcm[i0] || 0, b = pcm[i0 + 1] || a;
+      out[i] = a + (b - a) * f;
+    }
+    return out;
+  }
+  /* WSOLA 时间伸缩（保持音高），再用重采样把音高降到 432、时长还原 */
+  function wsolaStretch(src, sr, k) {
+    var win = 2048, hop = 1024;
+    var outLen = Math.round(src.length * k);
+    var out = new Float32Array(outLen);
+    var wf = new Float32Array(win);
+    for (var i = 0; i < win; i++) wf[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / win);
+    var inHop = hop / k;
+    var inPos = 0, outPos = 0;
+    var prevTail = new Float32Array(hop);
+    var havePrev = false;
+    var search = 96, stride = 4;
+    while (outPos + win <= outLen && inPos + win < src.length - search) {
+      var base = Math.round(inPos);
+      var best = base;
+      if (havePrev) {
+        var bestScore = -1e18;
+        for (var d = -search; d <= search; d += stride) {
+          var cand = base + d;
+          if (cand < 0 || cand + win >= src.length) continue;
+          var sc = 0, n1 = 0, n2 = 0;
+          for (var j = 0; j < hop; j += 4) {
+            var a = src[cand + j], b2 = prevTail[j];
+            sc += a * b2; n1 += a * a; n2 += b2 * b2;
+          }
+          var norm = sc / (Math.sqrt(n1 * n2) + 1e-9);
+          if (norm > bestScore) { bestScore = norm; best = cand; }
+        }
+      }
+      for (var w2 = 0; w2 < win; w2++) out[outPos + w2] += src[best + w2] * wf[w2];
+      for (var t2 = 0; t2 < hop; t2++) prevTail[t2] = out[outPos + hop + t2];
+      havePrev = true;
+      inPos += inHop;
+      outPos += hop;
+    }
+    return out;
+  }
+  function tune432KeepTempo(buf, c) {
+    var sr = buf.sampleRate;
+    var src = buf.getChannelData(0);
+    var stretched = wsolaStretch(src, sr, TUNE_RATIO);       /* 先压缩到时长的 r 倍，音高不变 */
+    var out = resamplePcm(stretched, TUNE_RATIO);            /* 再降速重采样：音高 ×r=432，时长还原 */
+    var peak = 0;
+    for (var k2 = 0; k2 < out.length; k2++) { var v2 = out[k2] < 0 ? -out[k2] : out[k2]; if (v2 > peak) peak = v2; }
+    if (peak > 0.98) { var g = 0.98 / peak; for (var m2 = 0; m2 < out.length; m2++) out[m2] *= g; }
+    var nb = c.createBuffer(1, Math.max(1, out.length), sr);
+    nb.getChannelData(0).set(out.subarray(0, nb.length));
+    return nb;
+  }
+
+  /* 保速校准：解码 → WSOLA 保音高压缩 → 降速重采样到 432Hz（时长不变）→ 播放 */
+  function startMusicTuned(file) {
+    stopAllAudio('music');
+    var c = Audio.ensure();
+    stopMusic();
+    state.manualFreq = state.freq;
+    toast('🎵 正在把这首歌校准到 432Hz（保速）…', 3600);
+    (file.arrayBuffer ? file.arrayBuffer() : Promise.reject(new Error('no arrayBuffer'))).then(function (ab) {
+      return c.decodeAudioData(ab.slice(0));
+    }).then(function (buf) {
+      var nb = tune432KeepTempo(buf, c);
+      var an = newAnalyser(c);
+      var src = c.createBufferSource();
+      src.buffer = nb;
+      src.loop = true;
+      src.connect(an);
+      an.connect(Audio.player());
+      analyser = an;
+      audioData = new Uint8Array(an.frequencyBinCount);
+      musicSrc = src;
+      state.musicOn = true;
+      state.gainPeak = 0.08;
+      state.bassHist.length = 0;
+      state.beatTimes.length = 0;
+      state.silent = 0;
+      state.silentHinted = false;
+      state.audioHz = 0;
+      state.lastFreqPush = 0;
+      musicBtn.classList.add('on');
+      musicBtn.textContent = '⏹ 停播';
+      if (bpmTag) bpmTag.hidden = false;
+      try { src.start(0); } catch (e) {}
+      toast('🎵 已按 432Hz 校准（保速，时长不变）', 2800);
+    }).catch(function (e) {
+      console.warn('[tune432]', e);
+      toast('⚠️ 432Hz 保速校准失败，改用普通播放', 3000);
+      state.tune432 = 'rate';
+      startMusic(file);
+    });
+  }
+
   function startMusic(file) {
+    if (state.tune432 === 'keep') { startMusicTuned(file); return; }
     stopAllAudio('music');
     var c = Audio.ensure();
     stopMusic();
     var el = document.createElement('audio');
     el.loop = true;
     el.volume = 0.85;
+    if (state.tune432 === 'rate') {
+      try { el.playbackRate = TUNE_RATIO; } catch (e) {}   /* 变速校准：音高降到 432，速度慢 1.8% */
+    }
     musicURL = URL.createObjectURL(file);
     el.src = musicURL;
     var an = newAnalyser(c);
@@ -9804,6 +9914,15 @@
       mkSub(box, (state.micOn && !state.humOn) ? '🎤 外音 · 开' : '🎤 外音', (state.micOn && !state.humOn) ? 'on' : '', function () { toggleMic(); renderSheet(); });
       mkSub(box, state.sysOn ? '🎧 系统声 · 开' : '🎧 系统声', state.sysOn ? 'on' : '', function () { toggleSys(); renderSheet(); });
       mkSub(box, state.musicOn ? '🎵 停播' : '🎵 放歌', state.musicOn ? 'on' : '', function () { var mb = $('musicBtn'); if (mb) mb.click(); renderSheet(); });
+      mkSub(box, '🎯 432Hz 校准：' + ({ off: '关', rate: '变速', keep: '保速' }[state.tune432] || '关'), state.tune432 !== 'off' ? 'on' : '', function () {
+        state.tune432 = state.tune432 === 'off' ? 'rate' : (state.tune432 === 'rate' ? 'keep' : 'off');
+        try { localStorage.setItem('cz_tune432', state.tune432); } catch (e) {}
+        if (state.musicOn) { stopMusic(); }
+        renderSheet();
+        toast(state.tune432 === 'off' ? '🎯 432Hz 校准已关闭' : (state.tune432 === 'rate'
+          ? '🎯 变速校准：音高降到 432Hz，速度慢 1.8%（重新放歌生效）'
+          : '🎯 保速校准：音高降到 432Hz，速度不变（重新放歌生效，处理需几秒）'), 3600);
+      });
       mkSub(box, state.seqOn ? '✨ 停演' : '✨ 天籁', state.seqOn ? 'on' : '', function () { toggleSeq(); renderSheet(); });
       mkSub(box, state.humOn ? '🎤 哼唱 · 开' : '🎤 哼唱', state.humOn ? 'on' : '', function () { toggleHum(); renderSheet(); });
       var note = document.createElement('div');
@@ -10741,7 +10860,7 @@
   setInterval(dbgUpdate, 800);
 
   /* 调试钩子：便于自动化测试（不影响正常使用） */
-  window.__cz = { state: state, audio: Audio, analyser: function () { return analyser; }, detectPitch: detectPitch, debug: { cur: curArr, prev: prevArr, lutCache: lutCache, lutIdx: lutIdx }, compose: composePiece, styles: STYLES, musicPrompt: buildMusicPrompt, tta: TTA_CONFIG, player: player, visQueue: visQueue };
+  window.__cz = { state: state, audio: Audio, analyser: function () { return analyser; }, detectPitch: detectPitch, tune432KeepTempo: tune432KeepTempo, resamplePcm: resamplePcm, TUNE_RATIO: TUNE_RATIO, debug: { cur: curArr, prev: prevArr, lutCache: lutCache, lutIdx: lutIdx }, compose: composePiece, styles: STYLES, musicPrompt: buildMusicPrompt, tta: TTA_CONFIG, player: player, visQueue: visQueue };
 
   resize();
   cam.theta = cam.tTheta;
@@ -10775,6 +10894,8 @@
     else { state.instrument = 'piano'; markInstBtns('piano'); }
     var savedRec = localStorage.getItem('cz_recsecs');
     if (savedRec !== null) state.recSecs = parseInt(savedRec, 10) || 0;
+    var savedTune = localStorage.getItem('cz_tune432');
+    if (savedTune === 'off' || savedTune === 'rate' || savedTune === 'keep') state.tune432 = savedTune;
     applyTheme(savedTheme, false);
     buildPiano(RANGES[savedKeys] ? savedKeys : '13');
     var szAll = document.querySelectorAll('.size-btn');
