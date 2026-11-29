@@ -477,6 +477,11 @@
   .tech-hint{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:8px;line-height:1.5;color:rgba(255,245,220,.66);pointer-events:none;text-shadow:0 1px 3px #000;padding:0 4px 2px}
   .tech-float{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%) scale(.9);font-size:13px;font-weight:600;letter-spacing:.08em;color:#fff4cf;opacity:0;pointer-events:none;text-shadow:0 0 12px rgba(255,206,120,.9),0 2px 6px #000;transition:opacity .16s,transform .16s}
   .tech-float.on{opacity:1;transform:translate(-50%,-50%) scale(1.06)}
+  #learnBar{position:fixed;left:50%;top:calc(20% + 34px);transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:999px;background:rgba(16,14,24,.62);border:1px solid rgba(255,240,205,.18);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  #learnBar[hidden]{display:none}
+  #learnBar button{width:30px;height:26px;border-radius:999px;border:1px solid rgba(255,240,205,.22);background:rgba(255,255,255,.06);color:#ffe9b0;font-size:13px;line-height:1;padding:0}
+  #learnBar button.on{background:rgba(255,214,130,.28);border-color:rgba(255,214,130,.6)}
+  #learnBar span{font-size:9.5px;letter-spacing:.02em;color:rgba(255,240,205,.72);white-space:nowrap}
   .gs-tech-hint{padding:7px 9px;border-top:1px solid rgba(255,255,255,.08);font-size:10px;line-height:1.65;color:rgba(255,240,205,.8)}
   .gs-tech-hint b{color:#ffe9b0;font-weight:600}
   .gs-float-note{position:absolute;z-index:6;pointer-events:none;transform:translate(-50%,-50%);font-size:14px;font-weight:600;color:#ffeec2;text-shadow:0 0 10px rgba(255,220,150,.9),0 0 22px rgba(255,190,90,.6);animation:gsFloat .8s ease-out forwards}
@@ -523,6 +528,11 @@
 
 <div id="toast"></div>
 <div id="nowTitle" hidden></div>
+<div id="learnBar" hidden>
+  <button id="learnLike" aria-label="喜欢这首">👍</button>
+  <button id="learnHate" aria-label="不喜欢这首">👎</button>
+  <span id="learnInfo">学习中</span>
+</div>
 <div id="titleMenu" hidden></div>
 <div id="dbg"></div>
 
@@ -3018,6 +3028,18 @@
   function pickMotifPair(pool, rnd) {
     if (!pool || !pool.length) pool = ['arch', 'wave'];
     var a = pool[Math.floor(rnd() * pool.length)];
+    if (typeof motifBias === 'function' && learn.n > 4) {
+      var tot2 = 0, i2;
+      for (i2 = 0; i2 < pool.length; i2++) if (MOTIFS[pool[i2]]) tot2 += motifBias(pool[i2]);
+      if (tot2 > 0) {
+        var r2 = rnd() * tot2;
+        for (i2 = 0; i2 < pool.length; i2++) {
+          if (!MOTIFS[pool[i2]]) continue;
+          r2 -= motifBias(pool[i2]);
+          if (r2 <= 0) { a = pool[i2]; break; }
+        }
+      }
+    }
     if (!MOTIFS[a]) a = 'arch';
     var fa = motifFamily(a), diff = [], same = [];
     for (var i = 0; i < pool.length; i++) {
@@ -3661,12 +3683,18 @@
     }
     var INTENS = [0.62, 0.84, 1.0, 0.74];
     var motifPool = (style.motifs || ['arch', 'wave', 'lilt', 'classical']).slice();
-    if (rnd() < 0.6) motifPool.push(randomMotifKey(rnd));
-    var pair = pickMotifPair(motifPool, rnd);
+    var pair, mCKey;
+    if (opts.motifKeys && opts.motifKeys.length >= 2 && MOTIFS[opts.motifKeys[0]] && MOTIFS[opts.motifKeys[1]]) {
+      pair = [opts.motifKeys[0], opts.motifKeys[1]];
+      mCKey = (opts.motifKeys[2] && MOTIFS[opts.motifKeys[2]]) ? opts.motifKeys[2] : pair[1];
+    } else {
+      if (rnd() < 0.6) motifPool.push(randomMotifKey(rnd));
+      pair = pickMotifPair(motifPool, rnd);
+      mCKey = motifPool[Math.floor(rnd() * motifPool.length)];
+      if (mCKey === pair[0] || mCKey === pair[1]) mCKey = randomMotifKey(rnd);
+    }
     var mA = MOTIFS[pair[0]] || MOTIFS.arch;
     var mB = MOTIFS[pair[1]] || MOTIFS.wave;
-    var mCKey = motifPool[Math.floor(rnd() * motifPool.length)];
-    if (mCKey === pair[0] || mCKey === pair[1]) mCKey = randomMotifKey(rnd);
     var mC = MOTIFS[mCKey] || mB;
     var prevEndDeg = null;
     var DOUBLE_POOL = ['violin', 'clarinet', 'flute', 'panflute'];
@@ -3933,11 +3961,121 @@
       styleId: style.id, mood: style.mood, bpm: bpm, root: root, scaleName: scaleName,
       instrument: inst, seed: seed, bars: bars, created: opts.created || Date.now(),
       motifNames: [motifName(pair[0]), motifName(pair[1]), motifName(mCKey)],
+      motifKeys: [pair[0], pair[1], mCKey],
       gain: style.gain || 1,
       percInst: percLayer ? percLayer.inst : null,
       legato: style.legato || 0, doubleInst: doubleInst, chordInst: chordBedInst || 'harp',
       wet: style.wet, melody: melody, chords: chords, drums: drums, sparkles: sparkles, bassline: bassline, arp: arp, counter: counter
     };
+  }
+
+  /* ===== 自适应学习：偏好权重 + 动机权重，随使用自我迭代 ===== */
+  var LEARN_KEY = 'cz_learn_v2';
+  var LEARN_DIM = 16;
+  var learn = { n: 0, w: [], motif: {}, stylePref: {}, likes: 0, dislikes: 0 };
+  (function initLearn() {
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(LEARN_KEY) || 'null'); } catch (e) { raw = null; }
+    if (raw && raw.w && raw.w.length === LEARN_DIM) {
+      learn.n = raw.n || 0; learn.w = raw.w; learn.motif = raw.motif || {};
+      learn.stylePref = raw.stylePref || {}; learn.likes = raw.likes || 0; learn.dislikes = raw.dislikes || 0;
+    } else {
+      learn.w = [];
+      for (var i = 0; i < LEARN_DIM; i++) learn.w.push(0);
+    }
+  })();
+  function saveLearn() {
+    try { localStorage.setItem(LEARN_KEY, JSON.stringify(learn)); } catch (e) {}
+  }
+  /* 把一首曲子变成 16 维特征，用来判断"用户的口味" */
+  function featuresOf(pc) {
+    var mel = (pc.melody || []).slice().sort(function (a, b) { return a.t - b.t; });
+    var steps = 0, leaps = 0, reps = 0, lo = 1e9, hi = -1e9;
+    for (var i = 0; i < mel.length; i++) {
+      var n = mel[i];
+      if (n.midi < lo) lo = n.midi;
+      if (n.midi > hi) hi = n.midi;
+      if (i === 0) continue;
+      var d = Math.abs(n.midi - mel[i - 1].midi);
+      if (n.t - mel[i - 1].t > 1.4) continue;
+      if (d === 0) reps++; else if (d <= 2) steps++; else if (d >= 5) leaps++;
+    }
+    var tot = Math.max(1, steps + leaps + reps);
+    var t0 = mel.length ? mel[0].t : 0;
+    var tEnd = mel.length ? mel[mel.length - 1].t : 1;
+    var span = Math.max(1, tEnd - t0);
+    var density = mel.length / span;
+    var hiIdx = 0, hiv = -1e9;
+    for (var k = 0; k < mel.length; k++) if (mel[k].midi > hiv) { hiv = mel[k].midi; hiIdx = k; }
+    var climax = mel.length ? hiIdx / mel.length : 0.5;
+    var perc = 0;
+    (pc.arp || []).forEach(function (a) { if (a.perc) perc++; });
+    var f = [
+      steps / tot,                       /* 级进比重 */
+      Math.min(1, leaps / tot * 1.5),    /* 跳进比重 */
+      Math.min(1, reps / tot * 2),       /* 同音比重 */
+      climax,                            /* 高点位置 */
+      Math.min(1, density / 3),          /* 音符密度 */
+      Math.min(1, (hi - lo) / 36),       /* 音域 */
+      Math.min(1, (pc.bpm || 90) / 160), /* 速度 */
+      Math.min(1, mel.length / 400),     /* 音符数 */
+      pc.legato ? 0.6 : 0.2,             /* 连奏倾向 */
+      Math.min(1, perc / Math.max(1, span)), /* 打击密度 */
+      0, 0, 0, 0, 0,                     /* 风格 one-hot */
+      1                                  /* 偏置 */
+    ];
+    var st = ['aurora', 'night', 'neon', 'pulse', 'grow'].indexOf(pc.styleId);
+    if (st >= 0) f[10 + st] = 1;
+    return f;
+  }
+  function learnPred(f) {
+    var z = 0;
+    for (var i = 0; i < LEARN_DIM; i++) z += (learn.w[i] || 0) * f[i];
+    if (z > 12) z = 12; if (z < -12) z = -12;
+    return 1 / (1 + Math.exp(-z));
+  }
+  function learnScore(pc) {
+    if (learn.n < 2) return 0.5;
+    return learnPred(featuresOf(pc));
+  }
+  function learnFeedback(pc, reward) {
+    if (!pc) return;
+    var f = featuresOf(pc);
+    var pred = learnPred(f);
+    var lr = 0.16;
+    for (var i = 0; i < LEARN_DIM; i++) {
+      learn.w[i] += lr * (reward - pred) * f[i] * (i === LEARN_DIM - 1 ? 0.25 : 1);
+      if (learn.w[i] > 4) learn.w[i] = 4;
+      if (learn.w[i] < -4) learn.w[i] = -4;
+    }
+    learn.n++;
+    if (reward > 0) {
+      learn.likes++;
+      var keys = pc.motifKeys || [];
+      for (var k = 0; k < keys.length; k++) {
+        learn.motif[keys[k]] = Math.min(4, (learn.motif[keys[k]] || 0) + 0.5);
+      }
+    } else {
+      learn.dislikes++;
+      var kb = pc.motifKeys || [];
+      for (var k2 = 0; k2 < kb.length; k2++) {
+        learn.motif[kb[k2]] = Math.max(-1.5, (learn.motif[kb[k2]] || 0) - 0.22);
+      }
+    }
+    /* 慢衰减，避免早期偏好锁死 */
+    for (var mk in learn.motif) {
+      learn.motif[mk] *= 0.992;
+      if (Math.abs(learn.motif[mk]) < 0.02) delete learn.motif[mk];
+    }
+    saveLearn();
+    renderLearnBar();
+  }
+  function motifBias(key) {
+    var b = learn.motif[key] || 0;
+    return Math.max(0.15, 1 + b * 0.55);
+  }
+  function learnBlend() {
+    return Math.min(26, learn.n * 2.6);
   }
 
   /* 生成多版候选，按乐感打分择优；生成慢一点没关系，质量优先 */
@@ -3946,19 +4084,34 @@
     if (opts.searched) return composePieceOne(opts);
     var baseSeed = (opts.seed == null ? Math.floor(Math.random() * 4294967295) : opts.seed) >>> 0;
     var K = opts.candidates || 24;
-    var best = null, bestScore = -1e9;
+    var cands = [], bases = [], sleeps = [];
     for (var ci2 = 0; ci2 < K; ci2++) {
       var candSeed = (baseSeed + ci2 * 2246822519) >>> 0;
       var o2 = {};
       for (var k2 in opts) o2[k2] = opts[k2];
       o2.seed = candSeed;
       o2.searched = true;
+      delete o2.motifKeys;
       var pc2;
       try { pc2 = composePieceOne(o2); } catch (e) { continue; }
-      var sc2 = scorePiece(pc2);
-      if (sc2 > bestScore) { bestScore = sc2; best = pc2; }
+      cands.push(pc2);
+      bases.push(scorePiece(pc2));
+      sleeps.push(learnScore(pc2));
     }
-    if (!best) return composePieceOne(opts);
+    if (!cands.length) return composePieceOne(opts);
+    /* 学习分在候选内归一化：只看"这一批里相对更喜欢哪个"，不因权重绝对值饱和而失效 */
+    var lmin = Math.min.apply(null, sleeps), lmax = Math.max.apply(null, sleeps);
+    var lspan = Math.max(0.02, lmax - lmin);
+    var best = null, bestScore = -1e9;
+    for (var c2 = 0; c2 < cands.length; c2++) {
+      var rel = ((sleeps[c2] - lmin) / lspan) * 2 - 1;
+      var sc2 = bases[c2] + rel * learnBlend();
+      var keys2 = cands[c2].motifKeys;
+      if (keys2 && learn.n > 4) {
+        for (var mk2 = 0; mk2 < keys2.length; mk2++) sc2 += (motifBias(keys2[mk2]) - 1) * 6;
+      }
+      if (sc2 > bestScore) { bestScore = sc2; best = cands[c2]; }
+    }
     best.searched = true;
     best.score = Math.round(bestScore);
     best.name = opts.name || best.name;
@@ -3972,7 +4125,9 @@
       motifName: motifName, motifFamily: motifFamily,
       saveLibraryPiece: saveLibraryPiece, pieceFromSaved: pieceFromSaved, renderLibrary: renderLibrary,
       getLibrary: function () { return library; },
-      getOrig: function () { return orig; }
+      getOrig: function () { return orig; },
+      learn: learn, learnFeedback: learnFeedback, learnScore: learnScore, featuresOf: featuresOf,
+      saveLearn: saveLearn, resetLearn: function () { learn.n = 0; learn.likes = 0; learn.dislikes = 0; learn.motif = {}; for (var i = 0; i < LEARN_DIM; i++) learn.w[i] = 0; saveLearn(); renderLearnBar(); }
     };
   } catch (e) {}
 
@@ -4089,6 +4244,7 @@
     player.events = buildSeqEvents(piece);
     player.idx = 0;
     player.loopStart = c.currentTime + 0.12;
+    player.startedAt = Date.now();
     player.on = true;
     pumpSeq();
     player.timer = setInterval(pumpSeq, 100);
@@ -6373,7 +6529,18 @@
     try { localStorage.setItem('cz_used_names', JSON.stringify(used.slice(-400))); } catch (e) {}
     return name;
   }
+  function learnImplicit() {
+    var p = state.currentPiece;
+    if (!p || p.medFreq || !player.startedAt) return;
+    if (p._liked || p._hated) return;
+    var secs = (Date.now() - player.startedAt) / 1000;
+    var total = player.dur || 60;
+    if (secs > total * 0.6) learnFeedback(p, 0.7);        /* 听完了 */
+    else if (secs > total * 0.25) learnFeedback(p, 0.25);
+    else if (secs < 5) learnFeedback(p, -0.35);            /* 一听就换 */
+  }
   function restartSeq() {
+    learnImplicit();
     stopSeq();
     var sid = resolveStyleId();
     var seed = ((Date.now() * 2654435761) >>> 0);
@@ -6406,13 +6573,46 @@
       nowTitle.style.transform = 'translate(-50%,-50%)';
     }
   }
+  var learnBar = $('learnBar'), learnInfo = $('learnInfo');
+  function renderLearnBar() {
+    if (!learnBar) return;
+    var tip = learn.n < 2 ? '点 👍 / 👎 教我' : ('已学 ' + learn.n + ' 首 · 👍' + learn.likes + ' 👎' + learn.dislikes);
+    if (learnInfo) learnInfo.textContent = tip;
+    var liked = state.currentPiece && state.currentPiece._liked;
+    var hated = state.currentPiece && state.currentPiece._hated;
+    var lb = $('learnLike'), hb = $('learnHate');
+    if (lb) lb.classList.toggle('on', !!liked);
+    if (hb) hb.classList.toggle('on', !!hated);
+  }
   function showNowTitle(piece) {
     if (!nowTitle) return;
     nowTitle.innerHTML = '♪ <b>' + esc(piece.name) + '</b> · ' + styleById(piece.styleId).name;
     nowTitle.hidden = false;
     placeTitle();
+    if (learnBar) {
+      var showLearn = !piece.medFreq && (piece.tag === '天籁' || piece.engine === 'piece432');
+      learnBar.hidden = !showLearn;
+      renderLearnBar();
+    }
   }
-  function hideNowTitle() { if (nowTitle) nowTitle.hidden = true; hideTitleMenu(); }
+  function hideNowTitle() { if (nowTitle) nowTitle.hidden = true; if (learnBar) learnBar.hidden = true; hideTitleMenu(); }
+  (function bindLearnUI() {
+    var lb = $('learnLike'), hb = $('learnHate');
+    if (lb) lb.addEventListener('click', function () {
+      var p = state.currentPiece;
+      if (!p) return;
+      p._liked = true; p._hated = false;
+      learnFeedback(p, 1);
+      toast('👍 记住了：这类更接近你想要的', 1800);
+    });
+    if (hb) hb.addEventListener('click', function () {
+      var p = state.currentPiece;
+      if (!p) return;
+      p._hated = true; p._liked = false;
+      learnFeedback(p, -1);
+      toast('👎 记住了：下次少出这种', 1800);
+    });
+  })();
 
   /* ---------- 歌名浮窗菜单 ---------- */
   var titleMenu = $('titleMenu');
@@ -6582,7 +6782,7 @@
     var copy = {
       id: it.id, name: it.name, styleId: it.styleId, bpm: it.bpm, root: it.root,
       scaleName: it.scaleName, instrument: it.instrument, seed: it.seed, created: it.created,
-      bars: it.bars, preset: !!it.preset, engine: it.engine || '', motifNames: it.motifNames || [], deletedAt: Date.now()
+      bars: it.bars, preset: !!it.preset, engine: it.engine || '', motifNames: it.motifNames || [], motifKeys: it.motifKeys || [], deletedAt: Date.now()
     };
     trash.unshift(copy);
     trash = trash.slice(0, 100);
@@ -6594,7 +6794,7 @@
       id: piece.id, name: piece.name, styleId: piece.styleId, bpm: piece.bpm,
       root: piece.root, scaleName: piece.scaleName, instrument: piece.instrument,
       seed: piece.seed, created: piece.created, bars: piece.bars, engine: piece.engine || '', searched: !!piece.searched,
-      motifNames: piece.motifNames || [],
+      motifNames: piece.motifNames || [], motifKeys: piece.motifKeys || [],
       tuning: piece.tuning || (piece.medFreq ? '' : 'A4=432Hz'), tag: piece.tag || (piece.medFreq ? '冥想' : '')
     });
     library = library.slice(0, 60);
@@ -6668,7 +6868,7 @@
   }
   function pieceFromSaved(item) {
     var pc;
-    if (item.engine === 'original') pc = composeOriginalPiece(item); else pc = composePiece({ seed: item.seed, styleId: item.styleId, bpm: item.bpm, root: item.root, instrument: item.instrument, name: item.name, created: item.created, searched: item.searched !== false });
+    if (item.engine === 'original') pc = composeOriginalPiece(item); else pc = composePiece({ seed: item.seed, styleId: item.styleId, bpm: item.bpm, root: item.root, instrument: item.instrument, name: item.name, created: item.created, searched: item.searched !== false, motifKeys: item.motifKeys });
     if (item.medFreq) pc.medFreq = item.medFreq;
     if (item.medClass) pc.medClass = item.medClass;
     if (item.tag) pc.tag = item.tag;
