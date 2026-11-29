@@ -8500,8 +8500,8 @@
   var audioTime = null, pitchBuf = null;
   function newAnalyser(c) {
     var an = c.createAnalyser();
-    an.fftSize = 2048;
-    an.smoothingTimeConstant = 0.62;
+    an.fftSize = 32768;                    /* 宽频：次声 ~1.5Hz 分辨率，上限到奈奎斯特 */
+    an.smoothingTimeConstant = 0.5;
     audioTime = new Float32Array(an.fftSize);
     pitchBuf = new Float32Array(1024);
     return an;
@@ -9072,8 +9072,8 @@
     }
     var c = Audio.ensure();
     var audioOpts = useAec
-      ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      : { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+      ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 48000, channelCount: 1 }
+      : { echoCancellation: false, noiseSuppression: false, autoGainControl: false, sampleRate: 48000, channelCount: 1 };
     return navigator.mediaDevices.getUserMedia({ audio: audioOpts }).then(function (stream) {
       var an = newAnalyser(c);
       var sink = c.createGain();
@@ -10282,32 +10282,41 @@
       if (cenDen > 0) {
         var cenHz = (cenNum / cenDen) * binHz * 1.15;
         cenHz = clamp(cenHz, 0, 1000000);
-        /* 显示用：优先用检测到的基频（乐音），质心只作为无基频时的兜底 */
+        var nyq = (ac ? ac.sampleRate : 44100) / 2;
+        /* 宽频扫描：全局最强峰 + 次声段(1–25Hz) + 高频段(5kHz 以上) 同时统计 */
+        var peakAll = 0, peakAllBin = 1, peakLow = 0, peakLowBin = 0, peakHigh = 0, peakHighBin = 0;
+        for (var pb = 1; pb < audioData.length - 1; pb++) {
+          var mv = audioData[pb];
+          var fpb = pb * binHz;
+          if (mv > peakAll) { peakAll = mv; peakAllBin = pb; }
+          if (fpb < 25 && mv > peakLow) { peakLow = mv; peakLowBin = pb; }
+          if (fpb > 5000 && mv > peakHigh) { peakHigh = mv; peakHighBin = pb; }
+        }
+        function interpHz(bin) {
+          if (!bin) return 0;
+          var a0 = audioData[bin - 1] || 0, a1 = audioData[bin], a2 = audioData[bin + 1] || 0;
+          var dnm = a0 - 2 * a1 + a2;
+          var dl = Math.abs(dnm) > 1e-6 ? 0.5 * (a0 - a2) / dnm : 0;
+          if (dl > 0.5) dl = 0.5; if (dl < -0.5) dl = -0.5;
+          return Math.max(0, (bin + dl) * binHz);
+        }
         var pitchOk = state.pitchConf > 0.45 && state.pitchHz > 0;
+        var hzPeak = interpHz(peakAllBin);
+        var hzLow = interpHz(peakLowBin);
+        var hzHigh = interpHz(peakHighBin);
         var hz;
-        if (pitchOk) {
-          hz = state.pitchHz;
-        } else if (state.musicOn || state.sysOn) {
-          /* 播歌/系统声是复音：取全频段最响的峰当作"听到的音高" */
-          var peakBin = 0, peakMag = 0;
-          var binLo = 1;
-          var binHi = audioData.length - 2;      /* 峰值搜索覆盖整个频谱 */
-          for (var pb = binLo; pb <= binHi; pb++) {
-            if (audioData[pb] > peakMag) { peakMag = audioData[pb]; peakBin = pb; }
-          }
-          if (peakBin > 0 && peakMag > 30) {
-            var aa0 = audioData[peakBin - 1] || 0, aa1 = audioData[peakBin], aa2 = audioData[peakBin + 1] || 0;
-            var denom = aa0 - 2 * aa1 + aa2;
-            var delta = Math.abs(denom) > 1e-6 ? 0.5 * (aa0 - aa2) / denom : 0;
-            if (delta > 0.5) delta = 0.5; if (delta < -0.5) delta = -0.5;
-            hz = (peakBin + delta) * binHz;
-          } else {
-            hz = cenHz;
-          }
+        if (peakLow > 0 && peakLow >= peakAll * 0.85 && hzLow > 0 && hzLow < 25) {
+          hz = hzLow;                                  /* 次声主导（鲸歌/次声源） */
+        } else if (peakHigh > 0 && peakHigh >= peakAll * 0.9 && hzHigh > 1000) {
+          hz = hzHigh;                                 /* 高频/超声成分主导（蝙蝠等） */
+        } else if (pitchOk && state.pitchHz < 1200) {
+          hz = state.pitchHz;                           /* 乐音基频 */
+        } else if (peakAll > 12) {
+          hz = hzPeak;                                  /* 全频带最强峰（含 >7kHz） */
         } else {
           hz = cenHz;
         }
-        hz = Math.max(0, hz);
+        hz = clamp(hz, 0, nyq);
         if (!state.audioHz) state.audioHz = hz;
         var follow = pitchOk ? Math.min(1, dt * 9) : Math.min(1, dt * 4);
         state.audioHz += (hz - state.audioHz) * follow;
