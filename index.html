@@ -6932,7 +6932,7 @@
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(LEARN_KEY) || 'null'); } catch (e) { raw = null; }
     if (raw && raw.w && raw.w.length === LEARN_DIM) {
-      learn.n = raw.n || 0; learn.w = raw.w; learn.motif = raw.motif || {};
+      learn.n = raw.n || 0; learn.w = raw.w.map(function (x) { return Math.max(-2.5, Math.min(2.5, x || 0)); }); learn.motif = raw.motif || {};
       learn.stylePref = raw.stylePref || {}; learn.likes = raw.likes || 0; learn.dislikes = raw.dislikes || 0;
       learn.streak = raw.streak || 0; learn.recent = raw.recent || []; learn.lastStyle = raw.lastStyle || null;
     } else {
@@ -7016,8 +7016,9 @@
     var lr = 0.16;
     for (var i = 0; i < LEARN_DIM; i++) {
       learn.w[i] += lr * (reward - pred) * f[i] * (i === LEARN_DIM - 1 ? 0.25 : 1);
-      if (learn.w[i] > 4) learn.w[i] = 4;
-      if (learn.w[i] < -4) learn.w[i] = -4;
+      learn.w[i] *= 0.9992;                    /* 轻微遗忘，避免个别维度饱和带走偏 */
+      if (learn.w[i] > 2.5) learn.w[i] = 2.5;
+      if (learn.w[i] < -2.5) learn.w[i] = -2.5;
     }
     learn.n++;
     if (reward > 0) {
@@ -7761,6 +7762,39 @@
       (top ? ' · 最常赢：' + scoreStyleName(top) : '');
   }
   function scoreStyleName(id) { var st = styleById(id); return st ? st.name : id; }
+  /* 从已评数据里读"口味画像"：风格胜率、偏好件数、打击倾向，以及还差多少数据 */
+  function abTasteLine() {
+    var dec = abData.filter(function (x) { return x.pick === 'a' || x.pick === 'b'; });
+    if (dec.length < 6) return '口味画像：再评 ' + Math.max(0, 6 - dec.length) + ' 组就能看出来了';
+    var styleN = {}, styleW = {}, instN = {}, instW = {};
+    var percSum = 0;
+    dec.forEach(function (x) {
+      var win = x.pick === 'a' ? x.a : x.b;
+      var lose = x.pick === 'a' ? x.b : x.a;
+      styleN[x.a.style] = (styleN[x.a.style] || 0) + 1;
+      styleN[x.b.style] = (styleN[x.b.style] || 0) + 1;
+      styleW[win.style] = (styleW[win.style] || 0) + 1;
+      instN[x.a.insts] = (instN[x.a.insts] || 0) + 1;
+      instN[x.b.insts] = (instN[x.b.insts] || 0) + 1;
+      instW[win.insts] = (instW[win.insts] || 0) + 1;
+      var fa = win.feat || [], fb = lose.feat || [];
+      percSum += (fa[9] || 0) - (fb[9] || 0);
+    });
+    var rank = Object.keys(styleN).map(function (k) {
+      return { k: k, r: ((styleW[k] || 0) + 1.2) / (styleN[k] + 2.4) };
+    }).sort(function (p1, p2) { return p2.r - p1.r; });
+    var top = rank.slice(0, 2).map(function (o) { return scoreStyleName(o.k) + ' ' + Math.round((styleW[o.k] || 0) / styleN[o.k] * 100) + '%'; });
+    var bestInst = 0, bestR = -1;
+    Object.keys(instN).forEach(function (k) {
+      var r = ((instW[k] || 0) + 1) / (instN[k] + 2);
+      if (r > bestR) { bestR = r; bestInst = +k; }
+    });
+    var percAvg = percSum / dec.length;
+    var percTip = percAvg > 0.04 ? '打击偏多' : (percAvg < -0.04 ? '打击偏少' : '打击中性');
+    var need = Math.max(0, 300 - dec.length);
+    return '口味画像：常赢 ' + top.join(' / ') + ' · 偏好 ' + bestInst + ' 件 · ' + percTip +
+      (need > 0 ? ' · 再评 ' + need + ' 组（有效对比）适合训偏好模型' : ' · 数据量已达训练线');
+  }
   function abUpdate() {
     var c = document.getElementById('abCount');
     if (c) c.textContent = abData.length + ' 组';
@@ -7772,7 +7806,7 @@
     if (pa) pa.classList.toggle('on', ab.playing === 'a');
     if (pb) pb.classList.toggle('on', ab.playing === 'b');
     var st = document.getElementById('abStats');
-    if (st) st.textContent = abStatsLine();
+    if (st) st.innerHTML = abStatsLine() + '<br>' + abTasteLine();
     var next = document.getElementById('abNext');
     if (next) next.textContent = ab.revealed ? '↻ 下一组' : '↻ 换一组';
   }
@@ -7797,9 +7831,15 @@
     ab.revealed = false;
     var styles = ['aurora', 'night', 'neon', 'pulse', 'grow'];
     var sa = styles[Math.floor(Math.random() * styles.length)];
-    var sb = Math.random() < 0.3 ? sa : styles[Math.floor(Math.random() * styles.length)];
+    /* 尽量出"好分"的题：大多换风格，且乐器数或速度至少有一项明显不同，减少"差不多" */
+    var sb = Math.random() < 0.8 ? styles[Math.floor(Math.random() * (styles.length - 1))] : sa;
+    if (sb === sa) sb = styles[(styles.indexOf(sa) + 1) % styles.length];
     ab.a = composePiece({ styleId: sa, seed: (Math.random() * 4294967295) >>> 0 });
-    ab.b = composePiece({ styleId: sb, seed: (Math.random() * 4294967295) >>> 0 });
+    for (var gi = 0; gi < 4; gi++) {
+      ab.b = composePiece({ styleId: sb, seed: (Math.random() * 4294967295) >>> 0 });
+      var nA = abInstList(ab.a).length, nB = abInstList(ab.b).length;
+      if (Math.abs(nA - nB) >= 1 || Math.abs(ab.a.bpm - ab.b.bpm) >= 8) break;
+    }
     abUpdate();
   }
   function abLearn(w, l, tie) {
@@ -7809,8 +7849,9 @@
     var pred = learnPred(d), target = tie ? 0.5 : 1, lr = 0.14;
     for (var j = 0; j < LEARN_DIM; j++) {
       learn.w[j] += lr * (target - pred) * d[j];
-      if (learn.w[j] > 4) learn.w[j] = 4;
-      if (learn.w[j] < -4) learn.w[j] = -4;
+      learn.w[j] *= 0.9992;
+      if (learn.w[j] > 2.5) learn.w[j] = 2.5;
+      if (learn.w[j] < -2.5) learn.w[j] = -2.5;
     }
     if (!tie) {
       var sp = learn.stylePref[w.styleId] || (learn.stylePref[w.styleId] = { like: 0, dislike: 0 });
