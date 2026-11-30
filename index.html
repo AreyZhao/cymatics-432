@@ -229,7 +229,7 @@
   .cw-wrap{display:flex;gap:10px;align-items:flex-start}
   .cw-rail{display:flex;flex-direction:column;gap:6px;flex:0 0 86px}
   .cw-rail button{appearance:none;border:1px solid var(--stroke);background:rgba(255,255,255,.04);color:var(--muted);font:inherit;font-size:11.5px;padding:9px 6px;border-radius:10px;text-align:center;cursor:pointer}
-  .cw-rail button.on{background:rgba(255,214,130,.18);border-color:rgba(255,214,130,.5);color:#ffe9b0;font-weight:600}
+  .cw-rail button.on{background:var(--accent-soft);border-color:var(--accent-line);color:#fff;font-weight:600}
   .cw-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
   .cw-body .sheet-item{width:100%}
   .cw-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -508,22 +508,22 @@
   .tech-float.on{opacity:1;transform:translate(-50%,-50%) scale(1.06)}
   #instPick{position:fixed;inset:0;z-index:91;display:flex;align-items:flex-end;justify-content:center;padding:12px 12px 76px;background:rgba(0,0,0,.5);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
   #instPick[hidden]{display:none}
-  .ip-card{width:min(94vw,420px);max-height:60vh;overflow:auto;background:rgba(10,14,20,.98);border:1px solid var(--stroke);border-radius:16px;padding:12px;color:var(--text)}
+  .ip-card{width:min(94vw,420px);max-height:60vh;overflow:auto;background:rgba(10,14,20,.97);border:1px solid var(--stroke);border-radius:16px;padding:12px;color:var(--text)}
   .ip-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
   .ip-head b{font-size:13.5px}
   .ip-head button{background:none;border:0;color:#cfd8e3;font-size:16px;padding:4px 8px}
   .ip-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
   .ip-grid button{padding:9px 6px;border-radius:10px;border:1px solid var(--stroke);background:rgba(255,255,255,.04);color:var(--text);font:inherit;font-size:12px;text-align:left}
-  .ip-grid button.on{background:rgba(255,214,130,.18);border-color:rgba(255,214,130,.5);color:#ffe9b0;font-weight:600}
+  .ip-grid button.on{background:var(--accent-soft);border-color:var(--accent-line);color:#fff;font-weight:600}
   #wbPanel{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   #wbPanel[hidden]{display:none}
-  .wb-card{width:min(94vw,400px);background:rgba(10,14,20,.98);border:1px solid var(--stroke);border-radius:16px;padding:14px;color:var(--text)}
+  .wb-card{width:min(94vw,400px);background:rgba(10,14,20,.97);border:1px solid var(--stroke);border-radius:16px;padding:14px;color:var(--text)}
   .wb-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
   .wb-head b{font-size:14px}
   .wb-head button{background:none;border:0;color:#cfd8e3;font-size:16px;padding:4px 8px}
   .wb-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .wb-grid button{padding:12px 8px;border-radius:11px;border:1px solid var(--stroke);background:rgba(255,255,255,.05);color:var(--text);font:inherit;font-size:12.5px}
-  .wb-grid button:active{background:rgba(255,255,255,.14)}
+  .wb-grid button:active{background:var(--accent-soft)}
   .wb-sub{margin:12px 0 6px;font-size:11px;color:var(--muted)}
   .wb-waves{display:flex;gap:6px;flex-wrap:wrap}
   .wb-waves button{flex:1;min-width:52px;padding:8px 4px;border-radius:9px;border:1px solid var(--stroke);background:rgba(255,255,255,.04);color:var(--muted);font:inherit;font-size:11.5px}
@@ -554,20 +554,20 @@
   .tw-row select{flex:1;background:rgba(255,255,255,.06);border:1px solid var(--stroke);color:var(--text);border-radius:8px;padding:5px 6px;font-size:12px}
   .tw-item{margin:9px 0}
   .tw-item .tw-lab{display:flex;justify-content:space-between;font-size:11.5px;color:#b9c6d2;margin-bottom:3px}
-  .tw-item .tw-lab b{color:#ffe9b0;font-weight:600}
-  .tw-item input[type=range]{width:100%;height:20px;accent-color:#ffd682}
+  .tw-item .tw-lab b{color:var(--accent);font-weight:600}
+  .tw-item input[type=range]{width:100%;height:20px;accent-color:var(--accent)}
   .tw-actions{display:flex;gap:8px;margin-top:12px}
   .tw-actions button{flex:1;padding:8px 6px;border-radius:10px;border:1px solid var(--stroke);background:rgba(255,255,255,.08);color:var(--text);font-size:12px}
-  .tw-actions button.primary{background:rgba(255,214,130,.22);border-color:rgba(255,214,130,.5);color:#ffe9b0}
+  .tw-actions button.primary{background:var(--accent-soft);border-color:var(--accent-line);color:#fff}
   .tw-custom{display:flex;flex-direction:column;gap:6px;margin-top:10px}
   .tw-custom input{background:rgba(255,255,255,.06);border:1px solid var(--stroke);color:var(--text);border-radius:8px;padding:7px 8px;font-size:12px}
   .tw-custom button{padding:8px 6px;border-radius:9px;border:1px solid var(--stroke);background:rgba(255,255,255,.07);color:var(--text);font-size:12px}
-  .tw-custom button#twSaveAs{background:rgba(255,214,130,.16);border-color:rgba(255,214,130,.45);color:#ffe9b0}
+  .tw-custom button#twSaveAs{background:var(--accent-soft);border-color:var(--accent-line);color:#fff}
   .tw-hint{margin-top:3px;font-size:10.5px;line-height:1.5;color:#8fa3b0}
   .tw-detail{margin-top:10px;border-top:1px dashed rgba(255,255,255,.12);padding-top:8px}
-  .tw-detail summary{font-size:11.5px;color:#ffd682;cursor:pointer;list-style:none}
+  .tw-detail summary{font-size:11.5px;color:var(--accent);cursor:pointer;list-style:none}
   .tw-detail summary::-webkit-details-marker{display:none}
-  .tw-detail summary:before{content:'▸ ';color:#ffd682}
+  .tw-detail summary:before{content:'▸ ';color:var(--accent)}
   .tw-detail[open] summary:before{content:'▾ '}
   .tw-detail-body{margin-top:6px;font-size:11px;line-height:1.65;color:#9fb0bd}
   .tw-detail-body p{margin:6px 0}
@@ -585,7 +585,7 @@
   #jpText{width:100%;box-sizing:border-box;min-height:120px;background:rgba(255,255,255,.04);border:1px solid var(--stroke);border-radius:10px;color:#e8f0f4;padding:8px;font:13px/1.7 ui-monospace,Menlo,monospace;resize:vertical}
   .jp-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
   .jp-actions button{flex:1;min-width:78px;padding:8px 6px;border-radius:10px;border:1px solid var(--stroke);background:rgba(255,255,255,.08);color:var(--text);font-size:12px}
-  .jp-actions button.primary{background:rgba(255,214,130,.22);border-color:rgba(255,214,130,.5);color:#ffe9b0}
+  .jp-actions button.primary{background:var(--accent-soft);border-color:var(--accent-line);color:#fff}
   .jp-info{margin-top:8px;font-size:11px;line-height:1.6;color:#8fa3b0}
   #learnBar{position:fixed;z-index:59;display:flex;align-items:center;gap:4px;padding:3px 6px;border-radius:999px;background:rgba(16,14,24,.5);border:1px solid rgba(255,240,205,.14);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transform:translate(-50%,0);opacity:.5;transition:opacity .25s;pointer-events:auto}
   #learnBar:hover,#learnBar.act{opacity:1}
@@ -9824,26 +9824,26 @@
   }
 
   var INSTRUMENTS = [
-    { id: 'musicbox', name: '🎼 麒麟音匣' },
-    { id: 'piano', name: '🎹 混沌键琴' },
-    { id: 'ep', name: '🎛️ 帝江电钢' },
-    { id: 'flute', name: '🌬️ 重明长笛' },
-    { id: 'bell', name: '🔔 夔牛钟琴' },
-    { id: 'handpan', name: '🥁 玄武手碟' },
-    { id: 'marimba', name: '🎶 饕餮木琴' },
-    { id: 'clarinet', name: '🪈 毕方黑管' },
-    { id: 'guzheng', name: '⚡ 青鸾古筝' },
-    { id: 'pipa', name: '⚡ 九尾琵琶' },
-    { id: 'bianzhong', name: '🔔 应龙编钟' },
-    { id: 'harp', name: '🎼 鲲鹏竖琴' },
-    { id: 'piccolo', name: '🎵 文鳐短笛' },
-    { id: 'guitar', name: '🎸 貔貅吉他' },
-    { id: 'bass', name: '🎸 獬豸贝斯' },
-    { id: 'lyre', name: '🪶 凤鸣诗琴' },
-    { id: 'flowzither', name: '🐉 龙吟镜琴' },
-    { id: 'recorder', name: '🪈 陆吾竖笛' },
-    { id: 'panflute', name: '🪈 英招排箫' },
-    { id: 'synth', name: '🌌 烛龙电音' }
+    { id: 'musicbox', name: '🎼 音匣' },
+    { id: 'piano', name: '🎹 钢琴' },
+    { id: 'ep', name: '🎛️ 电钢' },
+    { id: 'flute', name: '🌬️ 长笛' },
+    { id: 'bell', name: '🔔 钟琴' },
+    { id: 'handpan', name: '🥁 手碟' },
+    { id: 'marimba', name: '🎶 马林巴' },
+    { id: 'clarinet', name: '🪈 单簧管' },
+    { id: 'guzheng', name: '⚡ 古筝' },
+    { id: 'pipa', name: '⚡ 琵琶' },
+    { id: 'bianzhong', name: '🔔 编钟' },
+    { id: 'harp', name: '🎼 竖琴' },
+    { id: 'piccolo', name: '🎵 短笛' },
+    { id: 'guitar', name: '🎸 吉他' },
+    { id: 'bass', name: '🎸 贝斯' },
+    { id: 'lyre', name: '🪶 里拉琴' },
+    { id: 'flowzither', name: '🐉 流筝' },
+    { id: 'recorder', name: '🪈 竖笛' },
+    { id: 'panflute', name: '🪈 排箫' },
+    { id: 'synth', name: '🌌 合成器' }
   ];
   function markInstBtns(id) {
     var all = document.querySelectorAll('.inst-btn');
