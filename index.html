@@ -12040,7 +12040,7 @@
 
     function techPlay(midi, vel, name, cents, short) {
       pressKey(midi, Math.max(0.15, Math.min(0.98, vel)), { cents: cents, inst: state.instrument, short: short });
-      if (el.note) el.note.textContent = '♪ ' + soundingName(state.instrument, midi) + (name ? ' · ' + name : '');
+      if (el.note) el.note.textContent = name ? name : '';   /* 不再飘出音高文字 */
       var layer = el.surface.querySelector('.tech-layer');
       if (layer) {
         var f = layer.querySelector('.tech-float');
@@ -12071,6 +12071,16 @@
       var prof = TECH[inst] || TECH.piano;
       var fam = prof.fam;
       var ptr = null, gen = 0, lastIdx = -1, lastT = 0, lastX = 0, lastY = 0, rev = 0, lastDir = 0;
+      var curEl = null;                      /* 当前高亮的按键 */
+      function techRipple(clientX, clientY) {
+        var r = layer.getBoundingClientRect();
+        var d = document.createElement('div');
+        d.className = 'gs-ripple';
+        d.style.left = (clientX - r.left) + 'px';
+        d.style.top = (clientY - r.top) + 'px';
+        layer.appendChild(d);
+        setTimeout(function () { try { d.remove(); } catch (e) {} }, 620);
+      }
       function at(e) {
         var n = document.elementFromPoint(e.clientX, e.clientY);
         var it = n && n.closest ? n.closest('.tech-str,.tech-pipe,.tech-pad,.tech-key') : null;
@@ -12146,6 +12156,8 @@
         if (dbl) techPlay(midi, 0.9, fam === 'struck' ? '双击' : '双弹', 0, true);
         else press(it, e);
         it.classList.add('on');
+        curEl = it;
+        techRipple(e.clientX, e.clientY);
         armHold(it, 300);
         try { layer.setPointerCapture(e.pointerId); } catch (err) {}
       });
@@ -12167,6 +12179,11 @@
         var m = midiOf(it);
         if (m != null && m !== ptr.idx) {
           var name = fam === 'strings' ? (prof.swipe || '扫弦') : (fam === 'winds' ? '滑音' : '滚奏');
+          /* 滑到哪条就亮哪条 */
+          if (curEl && curEl !== it) curEl.classList.remove('on');
+          it.classList.add('on');
+          curEl = it;
+          techRipple(e.clientX, e.clientY);
           techPlay(m, 0.55, name, 0, true);
           var wasHolding = ptr.hold;
           ptr.idx = m;
@@ -12182,6 +12199,7 @@
         var had = !!ptr;
         ptr = null;
         techDown = false;
+        if (curEl) { try { curEl.classList.remove('on'); } catch (e) {} curEl = null; }
         if (had || techTimers.length) stopHold();
         var live = el.surface.querySelectorAll('.tech-str.on,.tech-pipe.on,.tech-pad.on,.tech-key.on');
         for (var i = 0; i < live.length; i++) live[i].classList.remove('on');
