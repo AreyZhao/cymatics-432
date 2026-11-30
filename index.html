@@ -12002,35 +12002,40 @@
       var prof = TECH[inst] || TECH.piano;
       var fam = prof.fam;
       var h = '<div class="tech-layer">';
-      var i, n, x, y;
-      if (fam === 'strings') {
+      var i, n, x;
+      /* 标签按"实际听到的音高"显示：部分乐器有八度偏移，避免谱面与声音对不上 */
+      var OCT_SHIFT = { flute: 12, piccolo: 12 };
+      function labelOf(midi) { return nameOf(midi + (OCT_SHIFT[inst] || 0)); }
+      if (fam === 'struck') {
+        /* 打击类也改成竖条（取消原来 3x3 圆圈，标签会重叠、按不准） */
+        n = Math.min(8, notes.length);
+        for (i = 0; i < n; i++) {
+          x = n > 1 ? 10 + i * (80 / (n - 1)) : 50;
+          h += '<button type="button" class="tech-pipe" data-midi="' + notes[i] + '" style="left:' + x.toFixed(1) + '%"><i></i><span>' + labelOf(notes[i]) + '</span></button>';
+        }
+      } else if (fam === 'strings') {
         n = Math.min(7, notes.length);
         for (i = 0; i < n; i++) {
           x = n > 1 ? 12 + i * (76 / (n - 1)) : 50;
-          h += '<button type="button" class="tech-str" data-midi="' + notes[i] + '" style="left:' + x.toFixed(1) + '%"><i></i><span>' + nameOf(notes[i]) + '</span></button>';
+          h += '<button type="button" class="tech-str" data-midi="' + notes[i] + '" style="left:' + x.toFixed(1) + '%"><i></i><span>' + labelOf(notes[i]) + '</span></button>';
         }
       } else if (fam === 'winds') {
         n = Math.min(8, notes.length);
         for (i = 0; i < n; i++) {
           x = n > 1 ? 10 + i * (80 / (n - 1)) : 50;
-          h += '<button type="button" class="tech-pipe" data-midi="' + notes[i] + '" style="left:' + x.toFixed(1) + '%"><i></i><span>' + nameOf(notes[i]) + '</span></button>';
-        }
-      } else if (fam === 'struck') {
-        n = Math.min(9, notes.length);
-        for (i = 0; i < n; i++) {
-          x = 22 + (i % 3) * 28; y = 30 + Math.floor(i / 3) * 22;
-          h += '<button type="button" class="tech-pad" data-midi="' + notes[i] + '" style="left:' + x + '%;top:' + y + '%"><i></i><span>' + nameOf(notes[i]) + '</span></button>';
+          h += '<button type="button" class="tech-pipe" data-midi="' + notes[i] + '" style="left:' + x.toFixed(1) + '%"><i></i><span>' + labelOf(notes[i]) + '</span></button>';
         }
       } else {
         n = Math.min(12, notes.length);
         for (i = 0; i < n; i++) {
           x = i * (100 / n);
-          h += '<button type="button" class="tech-key" data-midi="' + notes[i] + '" style="left:' + x.toFixed(1) + '%"><i></i><span>' + nameOf(notes[i]) + '</span></button>';
+          h += '<button type="button" class="tech-key" data-midi="' + notes[i] + '" style="left:' + x.toFixed(1) + '%"><i></i><span>' + labelOf(notes[i]) + '</span></button>';
         }
       }
       h += '<div class="tech-float"></div><div class="tech-hint">' + (prof.hint || '') + '</div></div>';
       return h;
     }
+
     function techPlay(midi, vel, name, cents, short) {
       pressKey(midi, Math.max(0.15, Math.min(0.98, vel)), { cents: cents, inst: state.instrument, short: short });
       if (el.note) el.note.textContent = '♪ ' + nameOf(midi) + (name ? ' · ' + name : '');
