@@ -269,19 +269,7 @@
     padding:12px;background:rgba(0,0,0,.72);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
   }
   #lib.on{display:flex}
-  #medLib{position:fixed;inset:0;z-index:82;display:none;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.28);pointer-events:none;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
-  #medLib.on{display:flex}
-  #medLib .lib-panel{pointer-events:auto;position:relative;cursor:grab;max-height:72vh}
   #lib .lib-panel{position:relative;cursor:grab;max-height:78vh}
-  #medLib .lib-panel{width:min(500px,100%);max-height:86vh;display:flex;flex-direction:column;padding:14px;border-radius:18px;border:1px solid var(--stroke);background:rgba(9,12,17,.98);box-shadow:0 24px 70px rgba(0,0,0,.85)}
-  .medlib-freq{font-size:11px;color:var(--accent);letter-spacing:.06em}
-  .medlib-actions{display:flex;gap:6px;align-items:center;margin-left:auto;flex-shrink:0}
-  .medlib-actions .lib-btn{padding:5px 8px;font-size:11px}
-  .medlib-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 8px}
-  .medlib-tab{flex:0 0 auto;white-space:nowrap;padding:6px 10px;border-radius:9px;border:1px solid var(--stroke);background:rgba(255,255,255,.05);color:var(--text);font-size:12px;cursor:pointer;font-family:inherit}
-  .medlib-tab.on{background:var(--accent);color:#00161c;border-color:transparent;font-weight:600}
-  .medlib-tab.empty{opacity:.45}
-  .medlib-content{margin-top:4px}
   #lib .lib-panel{
     width:min(540px,100%);max-height:88vh;display:flex;flex-direction:column;
     padding:14px;border-radius:18px;border:1px solid var(--stroke);
@@ -529,11 +517,13 @@
   .wb-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .wb-grid button{padding:12px 8px;border-radius:11px;border:1px solid var(--stroke);background:rgba(255,255,255,.05);color:var(--text);font:inherit;font-size:12.5px}
   .wb-grid button:active{background:var(--accent-soft)}
+  .wb-sec{margin:12px 0 7px;font-size:11px;letter-spacing:.08em;color:var(--muted)}
+  .wb-sec:first-of-type{margin-top:2px}
   .wb-sub{margin:12px 0 6px;font-size:11px;color:var(--muted)}
   .wb-waves{display:flex;gap:6px;flex-wrap:wrap}
   .wb-waves button{flex:1;min-width:52px;padding:8px 4px;border-radius:9px;border:1px solid var(--stroke);background:rgba(255,255,255,.04);color:var(--muted);font:inherit;font-size:11.5px}
   .wb-waves button.on{background:var(--accent);border-color:transparent;color:#00161c;font-weight:600}
-  .wb-foot{margin-top:12px}
+  .wb-foot{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .wb-foot button{width:100%;padding:9px;border-radius:10px;border:1px solid var(--stroke);background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-size:12px}
   /* 极简模式：只留核心控件 */
   body.simple-ui #sysBtn,
@@ -546,6 +536,8 @@
   body.simple-ui #aiLine,
   body.simple-ui #learnBar{display:none !important}
   select#instSelectSimple{background:rgba(255,255,255,.06);border:1px solid var(--stroke);color:var(--text);border-radius:9px;padding:6px 8px;font:inherit;font-size:12px;max-width:104px}
+  /* 顶栏只留最常用的四个入口，其余都收进工作台 / 设置 */
+  #sysBtn,#medBtn,#gameBtn{display:none !important}
   .simple-only{display:none}
   body.simple-ui .simple-only{display:inline-flex}
   body.simple-ui #top-bar .bar{gap:6px}
@@ -662,19 +654,24 @@
 <div id="wbPanel" hidden>
   <div class="wb-card">
     <div class="wb-head"><b>▦ 工作台</b><button id="wbClose" aria-label="关闭">✕</button></div>
+    <div class="wb-sec">✍ 创作</div>
     <div class="wb-grid">
       <button data-wb="new">🎲 换一首</button>
       <button data-wb="style">🎨 生成风格</button>
       <button data-wb="tweak">🎚 风格微调</button>
       <button data-wb="lib">📚 曲库</button>
-      <button data-wb="medlib">🧘 冥想曲库</button>
+    </div>
+    <div class="wb-sec">🎮 玩法</div>
+    <div class="wb-grid">
       <button data-wb="game">🎮 音游</button>
       <button data-wb="med">🧘 冥想</button>
       <button data-wb="jp">🎼 简谱演奏</button>
       <button data-wb="piano">🎹 键盘</button>
+    </div>
+    <div class="wb-sec">🎨 外观与设置</div>
+    <div class="wb-grid">
       <button data-wb="look">🎨 配色与琴键</button>
       <button data-wb="full">⚙ 完整设置</button>
-      <button data-wb="help">? 说明</button>
     </div>
     <div class="wb-sub">🧠 脑波（独立播放，再点关闭）</div>
     <div class="wb-waves">
@@ -685,6 +682,7 @@
       <button data-wave="gamma">γ 波</button>
     </div>
     <div class="wb-foot">
+      <button data-wb="help">? 说明</button>
       <button id="wbMode">切换到完整界面</button>
     </div>
   </div>
@@ -824,20 +822,6 @@
   </div>
 </div>
 
-<div id="medLib">
-  <div class="lib-panel">
-    <div class="lib-head">
-      <b>🧘 冥想音乐</b><span class="lib-note">疗愈预设 · 独立于天籁创作</span>
-      <div class="medlib-actions">
-        <button id="medLibFav" class="lib-btn">⭐ 收藏</button>
-        <button id="medLibTrash" class="lib-btn">🗑 回收站</button>
-        <button id="medLibClose" aria-label="关闭">✕</button>
-      </div>
-    </div>
-    <div class="lib-list" id="medLibList" style="margin-top:8px;flex:1;overflow:auto"></div>
-  </div>
-</div>
-
 <div id="medUI" hidden>
   <div class="med-top">
     <button id="medClose" class="btn icon sm">✕</button>
@@ -866,7 +850,7 @@
 
 <div id="lib">
   <div class="lib-panel">
-    <div class="lib-head"><b>曲库</b><span class="lib-note">天籁 · A4=432Hz</span><button id="libClose" aria-label="关闭">✕</button></div>
+    <div class="lib-head"><b>曲库</b><span class="lib-note">我的作品 · A4=432Hz</span><button id="libClose" aria-label="关闭">✕</button></div>
     <input id="libSearch" class="lib-search" placeholder="搜索曲名 / 风格…" aria-label="搜索曲目">
     <div class="lib-filters" id="libFilters"></div>
     <div class="lib-list" id="libList"></div>
@@ -910,12 +894,13 @@
     <h3>五种驱动方式</h3>
     <ul>
       <li>🎤 <b>外音</b>：手机外放音乐，麦克风收音，波纹跟着低音与节拍呼吸。</li>
-      <li>🎧 <b>系统声</b>：电脑 Chrome/Edge 共享标签页时勾选「分享音频」，可只听系统声、不拾取麦克风；手机浏览器抓不到系统声，会自动切换成「页面内部声音」分析（放歌/天籁照样能驱动画面）。</li>
+      <li>🎧 <b>系统声</b>：在「⚙ 设置 → 音源」里切换。电脑 Chrome/Edge 共享标签页时勾选「分享音频」，可只听系统声、不拾取麦克风；手机浏览器抓不到系统声，会自动切换成「页面内部声音」分析。</li>
       <li>🎵 <b>放首歌</b>：选手机里的 mp3，页面自己播放；声音会实时换算成 0–∞ 的频率，直接改变图形形状。</li>
-      <li>✨ <b>天籁</b>：随机即兴；「🎛 设置 → 创作 → 换一首」按选定风格生成新曲并存进曲库。5 种风格：🌌 极光·空灵 / 🌃 夜色·心动 / 🌈 霓虹·律动 / ⚡ 脉冲·震撼 / 🌀 潮生·律动（A4=432Hz，与冥想/疗愈预设分开）。</li>
+      <li>✨ <b>天籁</b>：随机即兴；「▦ 工作台 → 🎲 换一首 / 🎨 生成风格」按选定风格生成新曲并存入曲库。5 种风格：🌌 极光·空灵 / 🌃 夜色·心动 / 🌈 霓虹·律动 / ⚡ 脉冲·震撼 / 🌀 潮生·律动。曲库不再内置任何预设曲目，只有你自己生成的作品（A4=432Hz）。</li>
       <li>🎤 <b>哼唱</b>：对着麦克风哼旋律（每个音要稳定约 0.2 秒），自动量化成五声音阶配乐；可在「🎛 设置 → 哼唱」里**直接回放**，满意再保存 MIDI。</li>
       <li>🎹 <b>音色</b>：八音盒 / 电子琴 / 电钢琴 / 长笛 / 钟琴 / 手碟 / 马林巴 / 单簧管 / 电古筝 / 电琵琶 / 编钟 / 小提琴 / 竖琴 / 短笛 / 合成器。每首曲只用 1–3 件乐器，独奏时只用一种。</li>
-      <li>🎛 <b>设置面板</b>：点右下角 🎨 打开三级菜单——音源 / 音色 / 外观 / 创作 / 哼唱，对应选项都在二级页里。</li>
+      <li>🎛 <b>设置面板</b>：点右下角 🎨 打开三级菜单——音源 / 音色 / 外观 / 创作（含哼唱、录音、曲库）。</li>
+      <li>▦ <b>工作台</b>：创作（换一首 / 生成风格 / 风格微调 / 曲库）、玩法（音游 / 冥想 / 简谱演奏 / 键盘）、外观与设置，以及独立播放的脑波。</li>
     </ul>
     <h3>浏览器兼容</h3>
     <ul>
@@ -2455,28 +2440,8 @@
     dorian: [0, 2, 3, 5, 7, 9, 10],
     major: [0, 2, 4, 5, 7, 9, 11]
   };
-  var PRESET_PIECES = [
-    { name: '夜潮', styleId: 'aurora', engine: 'original', seed: 20260501, bpm: 120, root: 0, instrument: 'musicbox' },
-    { name: '流沙', styleId: 'night', engine: 'original', seed: 88112233, bpm: 104, root: 0, instrument: 'ep' }
-  ];
-  function medShift(f) { return Math.round(12 * Math.log2(f / 432)); }
-  var MEDITATION_PRESETS = [
-    { name: '净化 · 174', styleId: 'aurora', engine: 'original', seed: 710001, bpm: 58, instrument: 'flute', medFreq: 174, rootShift: medShift(174) },
-    { name: '低吟 · 174', styleId: 'grow',    engine: 'original', seed: 710002, bpm: 60, instrument: 'handpan', medFreq: 174, rootShift: medShift(174) },
-    { name: '复元 · 285', styleId: 'aurora', engine: 'original', seed: 710003, bpm: 58, instrument: 'harp', medFreq: 285, rootShift: medShift(285) },
-    { name: '愈合 · 285', styleId: 'night',  engine: 'original', seed: 710004, bpm: 60, instrument: 'ep', medFreq: 285, rootShift: medShift(285) },
-    { name: '释怀 · 396', styleId: 'night',  engine: 'original', seed: 710005, bpm: 60, instrument: 'piano', medFreq: 396, rootShift: medShift(396) },
-    { name: '放下 · 396', styleId: 'grow',   engine: 'original', seed: 710006, bpm: 60, instrument: 'clarinet', medFreq: 396, rootShift: medShift(396) },
-    { name: '变革 · 417', styleId: 'grow',   engine: 'original', seed: 710007, bpm: 60, instrument: 'guzheng', medFreq: 417, rootShift: medShift(417) },
-    { name: '转身 · 417', styleId: 'aurora', engine: 'original', seed: 710008, bpm: 58, instrument: 'piccolo', medFreq: 417, rootShift: medShift(417) },
-    { name: '本源 · 432', styleId: 'aurora', engine: 'original', seed: 710009, bpm: 58, instrument: 'harp', medFreq: 432, rootShift: medShift(432) },
-    { name: '同心 · 432', styleId: 'night',  engine: 'original', seed: 710010, bpm: 60, instrument: 'musicbox', medFreq: 432, rootShift: medShift(432) },
-    { name: '爱意 · 528', styleId: 'night',  engine: 'original', seed: 710011, bpm: 60, instrument: 'harp', medFreq: 528, rootShift: medShift(528) },
-    { name: '奇迹 · 528', styleId: 'aurora', engine: 'original', seed: 710012, bpm: 58, instrument: 'bell', medFreq: 528, rootShift: medShift(528) },
-    { name: '连接 · 639', styleId: 'grow',   engine: 'original', seed: 710013, bpm: 60, instrument: 'pipa', medFreq: 639, rootShift: medShift(639) },
-    { name: '直觉 · 741', styleId: 'night',  engine: 'original', seed: 710014, bpm: 60, instrument: 'clarinet', medFreq: 741, rootShift: medShift(741) },
-    { name: '灵性 · 852', styleId: 'aurora', engine: 'original', seed: 710015, bpm: 58, instrument: 'handpan', medFreq: 852, rootShift: medShift(852) }
-  ];
+  /* 曲库不再内置预设曲目：所有曲目都由用户生成（天籁 / 生成风格 / 冥想） */
+  var OLD_PRESET_SEEDS = [20260501, 88112233, 710001, 710002, 710003, 710004, 710005, 710006, 710007, 710008, 710009, 710010, 710011, 710012, 710013, 710014, 710015];
 
   var STYLES = [
     { id: 'aurora', name: '极光 · 空灵', icon: '🌌', mood: '空灵', bpm: 162, bpmRange: [152, 170], scale: 'penta', drums: 'soft', wet: 0.78, octave: 24, bright: true, school: 'debussy', soloChance: 0.35, introBeats: 8, introTex: 0, altScales: ['dorian', 'minorPenta'], velScale: 0.95, liveliness: 1.92, gain: 2.4, arpChance: 0.5, sparkle: 2.2, legato: 1.05, wave: 0.4, waveCycles: 3, swing: 0.06, groove: 0.6, percLayer: 1, pats: [[0, 1, 2, 3, 4, 5, 6], [0, 0.5, 1.5, 2, 3, 4, 4.5, 5.5, 6], [0, 1.5, 2, 3, 3.5, 4.5, 5, 6]], motifs: ['clair','gymnopedie','gnossienne','arabesque','reverie','laFille','voiles','jardins','cathedrale','ravelPavane','jeuxDEau','maMere','miroirs','valseRavel','sakura','furusato','akatombo','kojo','mujige','fisherboat','erquan','moonPalace','highMountain','lull','drift','hover','chime','bells','aquarium','elephant','real_albeniz_0','real_albeniz_5','real_bach_10','real_bach_15','real_beethoven_20','real_beethoven_25','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','mdl_004','mdl_022','mdl_034','mdl_046','mdl_058','mdl_068','mdl_080','mdl_094','mdl_108','mdl_124','mdl_135','mdl_152','nn_000','nn_007','nn_014','nn_021','nn_028','nn_035','nn_042','nn_049','nn_056','nn_063','nn_070','nn_077'], instPool: ['flute', 'clarinet', 'harp', 'ep', 'piano', 'marimba', 'bell', 'musicbox', 'guzheng', 'bianzhong'],
@@ -7742,11 +7707,11 @@
     topRow.appendChild(addBtn('🗑 回收站', function () { hideTitleMenu(); libFilter = 'trash'; closeSheet(); openLibrary(); }));
     titleMenu.appendChild(topRow);
 
-    /* 曲库 / 冥想曲库 并排 */
+    /* 曲库（冥想曲只是同一个曲库的筛选） */
     var libGrid = document.createElement('div');
     libGrid.className = 'tm-grid';
-    libGrid.appendChild(addBtn('📚 曲库', function () { hideTitleMenu(); closeSheet(); openLibrary(); }));
-    libGrid.appendChild(addBtn('🧘 冥想曲库', function () { hideTitleMenu(); closeSheet(); openMedLib(); }));
+    libGrid.appendChild(addBtn('📚 曲库', function () { hideTitleMenu(); closeSheet(); libFilter = 'all'; openLibrary(); }));
+    libGrid.appendChild(addBtn('🧘 冥想曲', function () { hideTitleMenu(); closeSheet(); libFilter = 'med'; openLibrary(); }));
     titleMenu.appendChild(libGrid);
 
     /* 保存 / 创作 */
@@ -7904,70 +7869,16 @@
     saveLibrary();
     renderLibrary();
   }
+  /* 旧版本内置的预设曲目：统一清掉，曲库只留用户自己生成的作品 */
   function seedPresets() {
-    var flag = 'cz_presets_v9';
-    try { if (localStorage.getItem(flag)) return; } catch (e) {}
-    try {
-      library = [];                       // 清空旧曲库（含之前生成的曲目）
-      for (var i = 0; i < PRESET_PIECES.length; i++) {
-        var cfg = PRESET_PIECES[i];
-        var pc = cfg.engine === 'original' ? composeOriginalPiece(cfg) : composePiece(cfg);
-        pc.preset = true;
-        var exists = false;
-        for (var j = 0; j < library.length; j++) if (library[j].id === pc.id) { exists = true; break; }
-        if (exists) continue;
-        library.push({
-          id: pc.id, name: pc.name, styleId: pc.styleId, bpm: pc.bpm,
-          root: pc.root, scaleName: pc.scaleName, instrument: pc.instrument,
-          seed: pc.seed, created: pc.created, bars: pc.bars, preset: true, engine: pc.engine || ''
-        });
-      }
-      saveLibrary();
-      localStorage.setItem(flag, '1');
-    } catch (e) {}
-    var mflag = 'cz_medpresets_v2';
-    try {
-      var before342 = library.length;
-      library = library.filter(function (x) { return x.medFreq !== 342; });
-      if (library.length !== before342) saveLibrary();
-      var haveNames = {};
-      for (var hn = 0; hn < library.length; hn++) haveNames[library[hn].name] = true;
-      var needAdd = false;
-      for (var pa = 0; pa < MEDITATION_PRESETS.length; pa++) {
-        if (!haveNames[MEDITATION_PRESETS[pa].name]) { needAdd = true; break; }
-      }
-      if (needAdd) {
-        for (var pi2 = 0; pi2 < MEDITATION_PRESETS.length; pi2++) {
-          var pcfg = MEDITATION_PRESETS[pi2];
-          if (haveNames[pcfg.name]) continue;
-          var ppc = pcfg.engine === 'original' ? composeOriginalPiece(pcfg) : composePiece(pcfg);
-          ppc.preset = true;
-          library.push({
-            id: ppc.id, name: ppc.name, styleId: ppc.styleId, bpm: ppc.bpm,
-            root: ppc.root, scaleName: ppc.scaleName, instrument: ppc.instrument,
-            seed: ppc.seed, created: ppc.created, bars: ppc.bars, preset: true, engine: ppc.engine || '',
-            medFreq: pcfg.medFreq, tag: '冥想', rootShift: pcfg.rootShift
-          });
-        }
-        saveLibrary();
-      }
-      if (!localStorage.getItem(mflag)) {
-        library = library.filter(function (x) { return !x.medFreq && x.tag !== '冥想'; });
-        for (var mi = 0; mi < MEDITATION_PRESETS.length; mi++) {
-          var mcfg = MEDITATION_PRESETS[mi];
-          var mpc = mcfg.engine === 'original' ? composeOriginalPiece(mcfg) : composePiece(mcfg);
-          mpc.preset = true;
-          library.push({
-            id: mpc.id, name: mpc.name, styleId: mpc.styleId, bpm: mpc.bpm,
-            root: mpc.root, scaleName: mpc.scaleName, instrument: mpc.instrument,
-            seed: mpc.seed, created: mpc.created, bars: mpc.bars, preset: true, engine: mpc.engine || '',
-            medFreq: mcfg.medFreq, tag: '冥想', rootShift: mcfg.rootShift
-          });
-        }
-        saveLibrary();
-        localStorage.setItem(mflag, '1');
-      }
-    } catch (e) {}
+    var removed = 0;
+    for (var i = library.length - 1; i >= 0; i--) {
+      var it = library[i];
+      if (!it) continue;
+      if (OLD_PRESET_SEEDS.indexOf(it.seed) >= 0) { library.splice(i, 1); removed++; }
+    }
+    if (removed) saveLibrary();
+    try { localStorage.removeItem('cz_presets_v9'); localStorage.removeItem('cz_medpresets_v2'); } catch (e) {}
   }
   function pieceFromSaved(item) {
     var pc;
@@ -7992,7 +7903,7 @@
     var box = $('libFilters');
     if (!box) return;
     box.innerHTML = '';
-    var all = [{ id: 'all', name: '全部', icon: '♪' }, { id: 'preset', name: '精选', icon: '⭐' }, { id: 'trash', name: '回收站', icon: '🗑️' }].concat(STYLES);
+    var all = [{ id: 'all', name: '全部', icon: '♪' }, { id: 'med', name: '冥想', icon: '🧘' }, { id: 'preset', name: '精选', icon: '⭐' }, { id: 'trash', name: '回收站', icon: '🗑️' }].concat(STYLES);
     all.forEach(function (st) {
       var b = document.createElement('button');
       b.className = 'lib-btn' + (libFilter === st.id ? ' primary' : '');
@@ -8076,7 +7987,7 @@
     });
     list.innerHTML = '';
     if (!items.length) {
-      list.innerHTML = '<div class="lib-empty">还没有曲目：点「🎲 换一首」生成第一首</div>';
+      list.innerHTML = '<div class="lib-empty">还没有作品：点「🎲 换一首」或工作台 →「🎨 生成风格」生成第一首</div>';
       return;
     }
     items.forEach(function (it) {
@@ -8159,187 +8070,9 @@
     if ($('editBpm')) $('editBpm').value = item.bpm;
     if ($('libEdit')) $('libEdit').classList.add('on');
   }
-  var medLibSel = 'alpha', medLibView = 'all';
-  function medDownload(it) {
-    try {
-      Audio.ensure();
-      var c = Audio.ctx();
-      var dest = c.createMediaStreamDestination();
-      Audio.master().connect(dest);
-      var mt = '';
-      try { if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm')) mt = 'audio/webm'; } catch (e) {}
-      var rec = mt ? new MediaRecorder(dest.stream, { mimeType: mt }) : new MediaRecorder(dest.stream);
-      var chunks = [];
-      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
-      rec.onstop = function () {
-        try { Audio.master().disconnect(dest); } catch (e) {}
-        var type = mt || 'audio/webm';
-        var blob = new Blob(chunks, { type: type });
-        var url = URL.createObjectURL(blob);
-        var aEl = document.createElement('a');
-        aEl.href = url;
-        aEl.download = (it.name || '冥想音乐') + (type.indexOf('webm') >= 0 ? '.webm' : '.m4a');
-        document.body.appendChild(aEl);
-        aEl.click();
-        setTimeout(function () { URL.revokeObjectURL(url); aEl.remove(); }, 2500);
-        toast('⤓ 已导出音频（10 秒）', 2200);
-      };
-      rec.start();
-      var pc = pieceFromSaved(it);
-      if (pc.medFreq) setFreq(pc.medFreq);
-      playPiece(pc);
-      setTimeout(function () { try { rec.stop(); } catch (e) {} }, 10000);
-      toast('🎙 正在录制 10 秒并导出…', 2200);
-    } catch (e) {
-      toast('导出失败：' + e.message, 2600);
-    }
-  }
-  function medMoveToTrash(it) {
-    trash.unshift({
-      id: it.id, name: it.name, styleId: it.styleId, bpm: it.bpm, root: it.root,
-      scaleName: it.scaleName, instrument: it.instrument, seed: it.seed, created: it.created,
-      bars: it.bars, preset: false, engine: it.engine || '', medFreq: it.medFreq, medClass: it.medClass,
-      tag: it.tag, deletedAt: Date.now()
-    });
-    library = library.filter(function (x) { return x.id !== it.id; });
-    saveTrash();
-    saveLibrary();
-    renderMedLib();
-    toast('已移入回收站', 1800);
-  }
-  function medRow(it, inTrash) {
-    var row = document.createElement('div');
-    row.className = 'lib-item';
-    var t = document.createElement('div');
-    t.className = 't';
-    var meta = it.medClass && WAVES[it.medClass]
-      ? WAVES[it.medClass].name + ' · ' + WAVES[it.medClass].range
-      : (it.medFreq + ' Hz');
-    t.innerHTML = '<div class="nm">' + (it.fav ? '⭐ ' : '') + esc(it.name) + '</div>' +
-      '<div class="medlib-freq">' + meta + ' · ' + it.bpm + ' BPM · ' + fmtDate(it.created) + '</div>';
-    row.appendChild(t);
-    if (inTrash) {
-      var restore = document.createElement('button');
-      restore.className = 'lib-btn primary';
-      restore.textContent = '↩';
-      restore.addEventListener('click', function () {
-        trash = trash.filter(function (x) { return x.id !== it.id; });
-        var back = { id: it.id, name: it.name, styleId: it.styleId, bpm: it.bpm, root: it.root, scaleName: it.scaleName, instrument: it.instrument, seed: it.seed, created: it.created, bars: it.bars, preset: it.preset, engine: it.engine || '', medFreq: it.medFreq, medClass: it.medClass, tag: it.tag };
-        library.push(back);
-        saveTrash();
-        saveLibrary();
-        renderMedLib();
-        toast('已恢复', 1800);
-      });
-      var kill = document.createElement('button');
-      kill.className = 'lib-btn danger';
-      kill.textContent = '✕';
-      kill.addEventListener('click', function () {
-        trash = trash.filter(function (x) { return x.id !== it.id; });
-        saveTrash();
-        renderMedLib();
-        toast('已永久删除', 1800);
-      });
-      row.appendChild(restore);
-      row.appendChild(kill);
-      return row;
-    }
-    var play = document.createElement('button');
-    play.className = 'lib-btn primary';
-    play.textContent = '▶';
-    play.addEventListener('click', function () {
-      var pc = pieceFromSaved(it);
-      if (pc.medFreq) setFreq(pc.medFreq);
-      playPiece(pc);
-      $('medLib').classList.remove('on');
-    });
-    var fav = document.createElement('button');
-    fav.className = 'lib-btn';
-    fav.textContent = it.fav ? '⭐' : '☆';
-    fav.addEventListener('click', function () {
-      it.fav = !it.fav;
-      saveLibrary();
-      renderMedLib();
-    });
-    var dl = document.createElement('button');
-    dl.className = 'lib-btn';
-    dl.textContent = '⤓';
-    dl.addEventListener('click', function () { medDownload(it); });
-    var del = document.createElement('button');
-    del.className = 'lib-btn danger';
-    del.textContent = '🗑';
-    del.addEventListener('click', function () { medMoveToTrash(it); });
-    row.appendChild(play);
-    row.appendChild(fav);
-    row.appendChild(dl);
-    row.appendChild(del);
-    return row;
-  }
-  function renderMedLib() {
-    var list = $('medLibList');
-    if (!list) return;
-    list.innerHTML = '';
-    var favBtn = $('medLibFav'), trBtn = $('medLibTrash');
-    if (favBtn) favBtn.classList.toggle('primary', medLibView === 'fav');
-    if (trBtn) trBtn.classList.toggle('primary', medLibView === 'trash');
-    if (medLibView === 'trash') {
-      var mt = trash.filter(function (x) { return x.medFreq || x.medClass; });
-      if (!mt.length) { list.innerHTML = '<div class="lib-empty">回收站是空的</div>'; return; }
-      mt.forEach(function (it) { list.appendChild(medRow(it, true)); });
-      return;
-    }
-    if (medLibView === 'fav') {
-      var favs = library.filter(function (it) { return it.fav; });
-      if (!favs.length) { list.innerHTML = '<div class="lib-empty">还没有收藏的冥想音乐</div>'; return; }
-      favs.forEach(function (it) { list.appendChild(medRow(it, false)); });
-      return;
-    }
-    var waveItems = {};
-    library.forEach(function (it) { if (it.medClass) (waveItems[it.medClass] = waveItems[it.medClass] || []).push(it); });
-    var freqGroups = {};
-    library.forEach(function (it) { if (it.medFreq) (freqGroups[it.medFreq] = freqGroups[it.medFreq] || []).push(it); });
-    var total = 0;
-    Object.keys(waveItems).forEach(function (k) { total += waveItems[k].length; });
-    Object.keys(freqGroups).forEach(function (k) { total += freqGroups[k].length; });
-    if (!total) {
-      list.innerHTML = '<div class="lib-empty">还没有冥想音乐：点底部脑波或频率数字即可生成</div>';
-      return;
-    }
-    var defs = [];
-    ['delta', 'theta', 'alpha', 'beta', 'gamma'].forEach(function (k) {
-      defs.push({ id: 'w:' + k, label: WAVES[k].name, count: (waveItems[k] || []).length, items: waveItems[k] || [] });
-    });
-    Object.keys(freqGroups).map(Number).sort(function (a, b) { return a - b; }).forEach(function (f) {
-      defs.push({ id: 'f:' + f, label: f + ' Hz', count: freqGroups[f].length, items: freqGroups[f] });
-    });
-    var exists = defs.some(function (d) { return d.id === medLibSel && d.count > 0; });
-    if (!exists) {
-      var firstNonEmpty = defs.filter(function (d) { return d.count > 0; })[0];
-      medLibSel = firstNonEmpty ? firstNonEmpty.id : (defs[0] ? defs[0].id : '');
-    }
-    var tabs = document.createElement('div');
-    tabs.className = 'medlib-tabs';
-    defs.forEach(function (d) {
-      var btn = document.createElement('button');
-      btn.className = 'medlib-tab' + (medLibSel === d.id ? ' on' : '') + (d.count ? '' : ' empty');
-      btn.textContent = d.label;
-      btn.addEventListener('click', function () { medLibSel = d.id; renderMedLib(); });
-      tabs.appendChild(btn);
-    });
-    list.appendChild(tabs);
-    var sel = defs.filter(function (d) { return d.id === medLibSel; })[0];
-    if (!sel || !sel.items.length) {
-      var empty = document.createElement('div');
-      empty.className = 'lib-empty';
-      empty.textContent = '这个分类还没有曲目';
-      list.appendChild(empty);
-      return;
-    }
-    sel.items.forEach(function (it) { list.appendChild(medRow(it, false)); });
-  }
-  /* 弹层可拖动（曲库 / 冥想曲库）：只从标题栏拖，指针捕获，松手即停 */
+  /* 曲库弹层可拖动：只从标题栏拖，指针捕获，松手即停 */
   (function bindPanelDrag() {
-    ['lib', 'medLib'].forEach(function (pid) {
+    ['lib'].forEach(function (pid) {
       var host = document.getElementById(pid);
       if (!host) return;
       var panel = host.querySelector('.lib-panel');
@@ -8377,20 +8110,6 @@
     });
   })();
 
-  function openMedLib() {
-    loadLibrary();
-    loadTrash();
-    medLibView = 'all';
-    renderMedLib();
-    $('medLib').classList.add('on');
-  }
-  (function () {
-    var mc = $('medLibClose');
-    if (mc) mc.addEventListener('click', function () { $('medLib').classList.remove('on'); });
-    var fb = $('medLibFav'), tb = $('medLibTrash');
-    if (fb) fb.addEventListener('click', function () { medLibView = (medLibView === 'fav') ? 'all' : 'fav'; renderMedLib(); });
-    if (tb) tb.addEventListener('click', function () { medLibView = (medLibView === 'trash') ? 'all' : 'trash'; renderMedLib(); });
-  })();
   function openLibrary() {
     loadLibrary();
     loadTrash();
@@ -10124,8 +9843,8 @@
           ));
         } else if (cwCur === 'lib') {
           cwBody.appendChild(cwPair(
-            cwItem('📚', '曲库', (library.length || 0) + ' 首', function () { closeSheet(); openLibrary(); }),
-            cwItem('🧘', '冥想曲库', '疗愈频率曲目', function () { closeSheet(); openMedLib(); })
+            cwItem('📚', '曲库', (library.length || 0) + ' 首', function () { closeSheet(); libFilter = 'all'; openLibrary(); }),
+            cwItem('🧘', '冥想曲', '曲库里的冥想作品', function () { closeSheet(); libFilter = 'med'; openLibrary(); })
           ));
         } else if (cwCur === 'play') {
           cwBody.appendChild(cwItem('🎼', '简谱演奏', '输入数字谱，用琵琶/古筝演奏', function () { closeSheet(); if (window.__jpOpen) window.__jpOpen(); }));
@@ -10348,7 +10067,7 @@
         else if (act === 'style') { openSheet(); sheetGo('genstyle'); }
         else if (act === 'tweak') { if (window.__twOpen) window.__twOpen(); }
         else if (act === 'lib') { openLibrary(); }
-        else if (act === 'medlib') { openMedLib(); }
+        else if (act === 'medlib') { libFilter = 'med'; openLibrary(); }
         else if (act === 'game') { if ($('gameBtn')) $('gameBtn').click(); }
         else if (act === 'med') { if ($('medBtn')) $('medBtn').click(); }
         else if (act === 'jp') { if (window.__jpOpen) window.__jpOpen(); }
@@ -13380,7 +13099,7 @@
       var pick = document.createElement('button');
       pick.className = 'med-big';
       pick.textContent = '📚 选曲 · 冥想音乐';
-      pick.addEventListener('click', function () { el.panel.hidden = true; openMedLib(); });
+      pick.addEventListener('click', function () { el.panel.hidden = true; libFilter = 'med'; openLibrary(); });
       el.panel.appendChild(pick);
       optRow('呼吸节奏', 'pattern', Object.keys(PATS).map(function (k) { return { id: k, label: PATS[k].name }; }), function (id) { cfg.pattern = id; });
       optRow('疗愈频率', 'freq', [174, 285, 396, 417, 432, 528, 639, 741, 852].map(function (f) { return { id: f, label: f }; }), function (id) {
