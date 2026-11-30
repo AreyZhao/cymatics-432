@@ -7163,6 +7163,12 @@
   }
 
   var schedCount = 0;   /* 已排期的音符数：盲听时用来判断有没有真的在响 */
+  window.__czDbg = {
+    sched: function () { return schedCount; },
+    player: function () { return player; },
+    ctx: function () { try { return Audio.ctx().state; } catch (e) { return 'none'; } },
+    now: function () { try { return Audio.now(); } catch (e) { return -1; } }
+  };
   function scheduleEvent(ev, when, p, bus) {
     schedCount++;
     var liveInst = state.instOverride || p.instrument;
@@ -7866,6 +7872,17 @@
     try { Audio.ensure(); } catch (e) {}
     try { playPiece(pc); } catch (e2) { toast('播放失败：' + e2.message, 2400); return; }
     try { hideNowTitle(); } catch (e3) {}
+    /* 跳过前奏（前 4 小节）：A/B 里直接听主题，不会"哼一下就没了" */
+    try {
+      var spb2 = 60 / (pc.bpm || 90), skipBeats = Math.min(16, (pc.bars || 16) * 2);
+      if (player.events && player.events.length) {
+        var si3 = 0;
+        while (si3 < player.events.length && player.events[si3].t < skipBeats) si3++;
+        player.idx = si3;
+        player.loopStart = Audio.now() - skipBeats * spb2;
+        if (player.bus) player.bus.gain.value = (pc.gain || 1) * 1.0;
+      }
+    } catch (e4) {}
     ab.playing = which;
     var before = schedCount;
     clearTimeout(ab.timer);
@@ -7885,19 +7902,19 @@
     ab.revealed = false;
     var styles = ['aurora', 'night', 'neon', 'pulse', 'grow'];
     var sa = styles[Math.floor(Math.random() * styles.length)];
-    /* 尽量出"好分"的题：大多换风格，且乐器数或速度至少有一项明显不同，减少"差不多" */
-    var sb = Math.random() < 0.8 ? styles[Math.floor(Math.random() * (styles.length - 1))] : sa;
+    /* 出好分的题：一定换风格、音阶不同、速度差开、动机不重合 */
+    var sb = styles[Math.floor(Math.random() * (styles.length - 1))];
     if (sb === sa) sb = styles[(styles.indexOf(sa) + 1) % styles.length];
     ab.a = composePiece({ styleId: sa, seed: (Math.random() * 4294967295) >>> 0 });
     var keysA = ab.a.motifKeys || [];
-    for (var gi = 0; gi < 3 && (ab.a.melody || []).length < 100; gi++) ab.a = composePiece({ styleId: sa, seed: (Math.random() * 4294967295) >>> 0 });
-    for (var gi = 0; gi < 5; gi++) {
+    for (var gi = 0; gi < 4 && (ab.a.melody || []).length < 100; gi++) ab.a = composePiece({ styleId: sa, seed: (Math.random() * 4294967295) >>> 0 });
+    for (var gj = 0; gj < 6; gj++) {
       ab.b = composePiece({ styleId: sb, seed: (Math.random() * 4294967295) >>> 0 });
-      var nA = abInstList(ab.a).length, nB = abInstList(ab.b).length;
       var keysB = ab.b.motifKeys || [];
       var shared = keysB.filter(function (k) { return keysA.indexOf(k) >= 0; }).length;
-      var contrast = (Math.abs(nA - nB) >= 1 || Math.abs(ab.a.bpm - ab.b.bpm) >= 8);
-      if (contrast && shared <= 1 && (ab.b.melody || []).length >= 100) break;
+      var scaleDiff = ab.a.scaleName !== ab.b.scaleName;
+      var tempoDiff = Math.abs((ab.a.bpm || 0) - (ab.b.bpm || 0)) >= 10;
+      if (shared === 0 && (scaleDiff || tempoDiff) && (ab.b.melody || []).length >= 100) break;
     }
     abUpdate();
   }
