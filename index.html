@@ -11998,14 +11998,16 @@
       ep:        { fam: 'keys', hint: '轻点=单音 · 横扫=刮奏 · 长按=延音 · 快晃=颤音', techs: ['单音', '和弦', '琶音', '延音'] },
       synth:     { fam: 'keys', hint: '轻点=单音 · 横扫=滑音 · 长按=延音', techs: ['单音', '滑音', '琶音', '延音'] }
     };
+    /* 发声时有八度偏移的乐器：长笛/短笛整体升八度 */
+    var GAME_OCT = { flute: 12, piccolo: 12 };
+    function soundingName(inst, midi) { return nameOf(midi + (GAME_OCT[inst] || 0)); }
     function techHTML(inst, notes) {
       var prof = TECH[inst] || TECH.piano;
       var fam = prof.fam;
       var h = '<div class="tech-layer">';
       var i, n, x;
       /* 标签按"实际听到的音高"显示：部分乐器有八度偏移，避免谱面与声音对不上 */
-      var OCT_SHIFT = { flute: 12, piccolo: 12 };
-      function labelOf(midi) { return nameOf(midi + (OCT_SHIFT[inst] || 0)); }
+      function labelOf(midi) { return soundingName(inst, midi); }
       if (fam === 'struck') {
         /* 打击类也改成竖条（取消原来 3x3 圆圈，标签会重叠、按不准） */
         n = Math.min(8, notes.length);
@@ -12038,7 +12040,7 @@
 
     function techPlay(midi, vel, name, cents, short) {
       pressKey(midi, Math.max(0.15, Math.min(0.98, vel)), { cents: cents, inst: state.instrument, short: short });
-      if (el.note) el.note.textContent = '♪ ' + nameOf(midi) + (name ? ' · ' + name : '');
+      if (el.note) el.note.textContent = '♪ ' + soundingName(state.instrument, midi) + (name ? ' · ' + name : '');
       var layer = el.surface.querySelector('.tech-layer');
       if (layer) {
         var f = layer.querySelector('.tech-float');
@@ -12751,6 +12753,7 @@
     }
     function hitAt(e) {
       if (!on) return;
+      if (el.surface.querySelector('.tech-layer')) return;   /* 有演奏热区时不再按位置猜音 */
       var type = el.surface.dataset.type || 'zither';
       if (type === 'lyre' || type === 'flowzither' || type === 'grid') return;
       var r = el.surface.getBoundingClientRect();
@@ -13006,6 +13009,8 @@
       document.getElementById('gsClose').addEventListener('click', function () { if (on) toggle(); });
       var pipaBase = null, lastBend = 0;
       el.surface.addEventListener('pointerdown', function (e) {
+        if (e.target && e.target.closest && e.target.closest('.tech-layer')) return;
+        if (el.surface.querySelector('.tech-layer')) return;
         if (rotMode) { rotDrag = { x: e.clientX, y: e.clientY }; return; }
         drag = true; lastIdx = -1; lastBend = 0; pipaBase = null;
         if (el.surface.dataset.type === 'lute') {
@@ -13017,6 +13022,8 @@
         hitAt(e);
       });
       el.surface.addEventListener('pointermove', function (e) {
+        if (e.target && e.target.closest && e.target.closest('.tech-layer')) return;
+        if (el.surface.querySelector('.tech-layer')) return;
         if (rotMode && rotDrag && typeof G3D !== 'undefined') {
           G3D.rotate(e.clientX - rotDrag.x, e.clientY - rotDrag.y);
           rotDrag = { x: e.clientX, y: e.clientY };
