@@ -506,6 +506,35 @@
   .tech-hint{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:8px;line-height:1.5;color:rgba(255,245,220,.66);pointer-events:none;text-shadow:0 1px 3px #000;padding:0 4px 2px}
   .tech-float{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%) scale(.9);font-size:13px;font-weight:600;letter-spacing:.08em;color:#fff4cf;opacity:0;pointer-events:none;text-shadow:0 0 12px rgba(255,206,120,.9),0 2px 6px #000;transition:opacity .16s,transform .16s}
   .tech-float.on{opacity:1;transform:translate(-50%,-50%) scale(1.06)}
+  #wbPanel{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  #wbPanel[hidden]{display:none}
+  .wb-card{width:min(94vw,400px);background:rgba(10,14,20,.98);border:1px solid var(--stroke);border-radius:16px;padding:14px;color:var(--text)}
+  .wb-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .wb-head b{font-size:14px}
+  .wb-head button{background:none;border:0;color:#cfd8e3;font-size:16px;padding:4px 8px}
+  .wb-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .wb-grid button{padding:12px 8px;border-radius:11px;border:1px solid var(--stroke);background:rgba(255,255,255,.05);color:var(--text);font:inherit;font-size:12.5px}
+  .wb-grid button:active{background:rgba(255,255,255,.14)}
+  .wb-sub{margin:12px 0 6px;font-size:11px;color:var(--muted)}
+  .wb-waves{display:flex;gap:6px;flex-wrap:wrap}
+  .wb-waves button{flex:1;min-width:52px;padding:8px 4px;border-radius:9px;border:1px solid var(--stroke);background:rgba(255,255,255,.04);color:var(--muted);font:inherit;font-size:11.5px}
+  .wb-waves button.on{background:var(--accent);border-color:transparent;color:#00161c;font-weight:600}
+  .wb-foot{margin-top:12px}
+  .wb-foot button{width:100%;padding:9px;border-radius:10px;border:1px solid var(--stroke);background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-size:12px}
+  /* 极简模式：只留核心控件 */
+  body.simple-ui #sysBtn,
+  body.simple-ui #medBtn,
+  body.simple-ui #gameBtn,
+  body.simple-ui #helpBtn,
+  body.simple-ui .presets,
+  body.simple-ui #pianoBtn,
+  body.simple-ui #styleBtn,
+  body.simple-ui #aiLine,
+  body.simple-ui #learnBar{display:none !important}
+  select#instSelectSimple{background:rgba(255,255,255,.06);border:1px solid var(--stroke);color:var(--text);border-radius:9px;padding:6px 8px;font:inherit;font-size:12px;max-width:104px}
+  .simple-only{display:none}
+  body.simple-ui .simple-only{display:inline-flex}
+  body.simple-ui #top-bar .bar{gap:6px}
   #twPanel{position:fixed;inset:0;z-index:89;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   #twPanel[hidden]{display:none}
   .tw-card{width:min(94vw,420px);max-height:88vh;overflow:auto;background:rgba(12,16,22,.98);border:1px solid var(--stroke);border-radius:16px;padding:12px 14px 16px;color:var(--text)}
@@ -599,6 +628,36 @@
   <div>轻点画面 隐藏面板</div>
 </div>
 
+<div id="wbPanel" hidden>
+  <div class="wb-card">
+    <div class="wb-head"><b>▦ 工作台</b><button id="wbClose" aria-label="关闭">✕</button></div>
+    <div class="wb-grid">
+      <button data-wb="new">🎲 换一首</button>
+      <button data-wb="style">🎨 生成风格</button>
+      <button data-wb="tweak">🎚 风格微调</button>
+      <button data-wb="lib">📚 曲库</button>
+      <button data-wb="medlib">🧘 冥想曲库</button>
+      <button data-wb="game">🎮 音游</button>
+      <button data-wb="med">🧘 冥想</button>
+      <button data-wb="jp">🎼 简谱演奏</button>
+      <button data-wb="piano">🎹 键盘</button>
+      <button data-wb="look">🎨 配色与琴键</button>
+      <button data-wb="full">⚙ 完整设置</button>
+      <button data-wb="help">? 说明</button>
+    </div>
+    <div class="wb-sub">🧠 脑波（独立播放，再点关闭）</div>
+    <div class="wb-waves">
+      <button data-wave="delta">δ 波</button>
+      <button data-wave="theta">θ 波</button>
+      <button data-wave="alpha">α 波</button>
+      <button data-wave="beta">β 波</button>
+      <button data-wave="gamma">γ 波</button>
+    </div>
+    <div class="wb-foot">
+      <button id="wbMode">切换到完整界面</button>
+    </div>
+  </div>
+</div>
 <div id="twPanel" hidden>
   <div class="tw-card">
     <div class="tw-head"><b>🎚 风格微调</b><button id="twClose" aria-label="关闭">✕</button></div>
@@ -666,6 +725,8 @@
     <button id="autoBtn" class="btn primary">✨ 天籁</button>
     <button id="medBtn" class="btn med">🧘 冥想</button>
     <button id="gameBtn" class="btn game">🎮 音游</button>
+    <select id="instSelectSimple" class="btn simple-only" aria-label="音色"></select>
+    <button id="wbBtn" class="btn" aria-label="工作台">▦ 工作台</button>
     <button id="fullBtn" class="btn icon sm" aria-label="全屏">⛶</button>
     <button id="helpBtn" class="btn icon sm" aria-label="说明">?</button>
     <div class="meter" id="meter" aria-hidden="true"><i id="meterFill"></i></div>
@@ -10156,6 +10217,84 @@
     buildPiano(k);
     markSizeBtns(k);
   }
+
+  /* ===== 双层结构：极简主屏 + 工作台 ===== */
+  var uiSimple = true;
+  try { var um = localStorage.getItem('cz_ui_mode'); if (um === 'full') uiSimple = false; } catch (e) {}
+  function applyUiMode() {
+    document.body.classList.toggle('simple-ui', uiSimple);
+    var btn = $('wbMode');
+    if (btn) btn.textContent = uiSimple ? '切换到完整界面' : '切回极简界面';
+  }
+  function setUiMode(simple) {
+    uiSimple = !!simple;
+    try { localStorage.setItem('cz_ui_mode', uiSimple ? 'simple' : 'full'); } catch (e) {}
+    applyUiMode();
+    toast(uiSimple ? '已切到极简界面（工作台仍可进）' : '已切到完整界面', 2000);
+  }
+
+  /* 极简模式的音色下拉 */
+  (function () {
+    var sel = $('instSelectSimple');
+    if (!sel) return;
+    INSTRUMENTS.forEach(function (ins) {
+      var o = document.createElement('option');
+      o.value = ins.id; o.textContent = ins.name;
+      sel.appendChild(o);
+    });
+    sel.value = state.instrument || 'piano';
+    sel.addEventListener('change', function () {
+      state.instrument = sel.value;
+      if (typeof orig !== 'undefined' && orig.on) orig.inst = sel.value;
+      toast('🎹 已换成 ' + instName(sel.value), 1600);
+    });
+  })();
+
+  /* 工作台 */
+  (function () {
+    var pnl = $('wbPanel');
+    if (!pnl) return;
+    function close() { pnl.hidden = true; }
+    $('wbClose').addEventListener('click', close);
+    pnl.addEventListener('click', function (e) { if (e.target === pnl) close(); });
+    Array.prototype.forEach.call(pnl.querySelectorAll('[data-wb]'), function (b) {
+      b.addEventListener('click', function () {
+        var act = b.getAttribute('data-wb');
+        close();
+        if (act === 'new') { restartSeq(); }
+        else if (act === 'style') { openSheet(); sheetGo('genstyle'); }
+        else if (act === 'tweak') { if (window.__twOpen) window.__twOpen(); }
+        else if (act === 'lib') { openLibrary(); }
+        else if (act === 'medlib') { openMedLib(); }
+        else if (act === 'game') { if ($('gameBtn')) $('gameBtn').click(); }
+        else if (act === 'med') { if ($('medBtn')) $('medBtn').click(); }
+        else if (act === 'jp') { if (window.__jpOpen) window.__jpOpen(); }
+        else if (act === 'piano') { if ($('pianoBtn')) $('pianoBtn').click(); }
+        else if (act === 'look') { openSheet(); sheetGo('look'); }
+        else if (act === 'full') { openSheet(); }
+        else if (act === 'help') { var h = $('help'); if (h) h.classList.add('on'); }
+      });
+    });
+    Array.prototype.forEach.call(pnl.querySelectorAll('.wb-waves [data-wave]'), function (b) {
+      b.addEventListener('click', function () {
+        if (window.Brain) Brain.toggle(b.getAttribute('data-wave'));
+        setTimeout(syncWbWaves, 120);
+      });
+    });
+    $('wbMode').addEventListener('click', function () { setUiMode(!uiSimple); });
+    $('wbBtn').addEventListener('click', function () {
+      pnl.hidden = false;
+      syncWbWaves();
+    });
+    function syncWbWaves() {
+      var cur = window.Brain ? Brain.current() : null;
+      Array.prototype.forEach.call(pnl.querySelectorAll('.wb-waves [data-wave]'), function (b) {
+        b.classList.toggle('on', b.getAttribute('data-wave') === cur);
+      });
+    }
+    window.__wbSyncWaves = syncWbWaves;
+  })();
+  applyUiMode();
 
   $('styleBtn').addEventListener('click', openSheet);
   if ($('sheetBack')) $('sheetBack').addEventListener('click', sheetBack);
