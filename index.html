@@ -1818,6 +1818,7 @@
       if (rate > 4) rate = 4;
       src.playbackRate.value = rate;
       var g = c.createGain();
+      if (!isFinite(vel)) vel = 0.8;
       var v = Math.max(0.2, Math.min(1, vel));
       var boost = { bass: 3.4, guzheng: 2.6, pipa: 2.6, harp: 1.9, bell: 2.0, guitar: 1.7, piano: 1.5, ep: 1.6, violin: 1.5, flute: 1.3, clarinet: 1.4, panflute: 1.3 }[inst] || 1.6;
       var trim = 1.7 * boost;
@@ -1858,7 +1859,9 @@
       var c = ensure();
       var t = Math.max(c.currentTime + 0.006, opts.when || 0);
       var f = midiToFreq(midi) * (opts.cents ? Math.pow(2, opts.cents / 1200) : 1);
+      if (!isFinite(f) || f <= 0 || f > 20000) return;   /* 防止非法音高把 AudioParam 弄成 NaN */
       var vel = opts.vel == null ? 1 : opts.vel;
+      if (!isFinite(vel)) vel = 0.8;
       if (opts.humanize !== false) {
         var humT = (Math.random() - 0.5) * 0.014;
         t = Math.max(c.currentTime + 0.006, t + humT);
@@ -2496,7 +2499,7 @@
   var OLD_PRESET_SEEDS = [20260501, 88112233, 710001, 710002, 710003, 710004, 710005, 710006, 710007, 710008, 710009, 710010, 710011, 710012, 710013, 710014, 710015];
 
   var STYLES = [
-    { id: 'aurora', name: '极光 · 空灵', icon: '🌌', mood: '空灵', bpm: 140, bpmRange: [128, 150], scale: 'penta', drums: 'soft', wet: 0.78, octave: 24, bright: true, school: 'debussy', soloChance: 0.05, ensRange: [4, 5], introBeats: 8, introTex: 0, altScales: ['dorian', 'minorPenta'], velScale: 0.96, liveliness: 1.65, gain: 2.4, arpChance: 0.4, sparkle: 2.2, legato: 1.04, wave: 0.85, waveCycles: 4, swing: 0.07, groove: 0.6, percLayer: 1, pats: [[0, 1, 2, 3, 4, 5, 6], [0, 0.5, 1.5, 2, 3, 4, 4.5, 5.5, 6], [0, 1.5, 2, 3, 3.5, 4.5, 5, 6]], motifs: ['clair','gymnopedie','gnossienne','arabesque','reverie','laFille','voiles','jardins','cathedrale','ravelPavane','jeuxDEau','maMere','miroirs','valseRavel','sakura','furusato','akatombo','kojo','mujige','fisherboat','erquan','moonPalace','highMountain','lull','drift','hover','chime','bells','aquarium','elephant','real_albeniz_0','real_albeniz_5','real_bach_10','real_bach_15','real_beethoven_20','real_beethoven_25','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','mdl_004','mdl_022','mdl_034','mdl_046','mdl_058','mdl_068','mdl_080','mdl_094','mdl_108','mdl_124','mdl_135','mdl_152','nn_000','nn_007','nn_014','nn_021','nn_028','nn_035','nn_042','nn_049','nn_056','nn_063','nn_070','nn_077'], instPool: ['flute', 'harp', 'ep', 'piano', 'clarinet', 'violin', 'marimba', 'bell', 'musicbox', 'guzheng', 'panflute', 'recorder', 'handpan', 'synth', 'bianzhong'],
+    { id: 'aurora', name: '极光 · 空灵', icon: '🌌', mood: '空灵', bpm: 162, bpmRange: [152, 170], scale: 'penta', drums: 'soft', wet: 0.78, octave: 24, bright: true, school: 'debussy', soloChance: 0.05, ensRange: [4, 5], introBeats: 8, introTex: 0, altScales: ['dorian', 'minorPenta'], velScale: 0.95, liveliness: 1.92, gain: 2.4, arpChance: 0.5, sparkle: 2.2, legato: 1.05, wave: 0.4, waveCycles: 3, swing: 0.06, groove: 0.6, percLayer: 1, pats: [[0, 1, 2, 3, 4, 5, 6], [0, 0.5, 1.5, 2, 3, 4, 4.5, 5.5, 6], [0, 1.5, 2, 3, 3.5, 4.5, 5, 6]], motifs: ['clair','gymnopedie','gnossienne','arabesque','reverie','laFille','voiles','jardins','cathedrale','ravelPavane','jeuxDEau','maMere','miroirs','valseRavel','sakura','furusato','akatombo','kojo','mujige','fisherboat','erquan','moonPalace','highMountain','lull','drift','hover','chime','bells','aquarium','elephant','real_albeniz_0','real_albeniz_5','real_bach_10','real_bach_15','real_beethoven_20','real_beethoven_25','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','mdl_004','mdl_022','mdl_034','mdl_046','mdl_058','mdl_068','mdl_080','mdl_094','mdl_108','mdl_124','mdl_135','mdl_152','nn_000','nn_007','nn_014','nn_021','nn_028','nn_035','nn_042','nn_049','nn_056','nn_063','nn_070','nn_077'], instPool: ['flute', 'harp', 'ep', 'piano', 'clarinet', 'violin', 'marimba', 'bell', 'musicbox', 'guzheng', 'panflute', 'recorder', 'handpan', 'synth', 'bianzhong'],
       desc: '极光与霞光。空灵通透的多层合奏：主奏 + 和声 + 琶音 + 打击，句子舒展、留白仍在。',
       visual: { hex: '#b388ff', hue: 0.75 },
       game: { insts: ['flute', 'harp', 'guzheng'], scale: 'penta', tip: '五声慢板 · 长音铺展' } },
@@ -6505,27 +6508,49 @@
 
     if (style.evolving) {
       var ev = composeEvolving(style, rnd, root, inst);
-      /* 渐层风格也按件数梯度裁剪声部 */
+      /* 渐层风格：声部全保留，件数只限制"用几种音色"，多余声部复用已选音色 */
       var evArp = (ev.arp || []).slice();
-      var evAux = [
-        { k: 'chord', on: (ev.chords || []).length > 0 },
-        { k: 'arp', on: evArp.some(function (a5) { return !a5.perc; }) },
-        { k: 'perc', on: !!ev.percInst },
-        { k: 'spark', on: (ev.sparkles || []).length > 0 }
+      var evHasArp = evArp.some(function (a5) { return !a5.perc; });
+      var evHasPerc = evArp.some(function (a5) { return !!a5.perc; });
+      var evSlots = [
+        { k: 'pad', inst: padInst, on: (ev.chords || []).length > 0 },
+        { k: 'perc', inst: ev.percInst, on: !!ev.percInst },
+        { k: 'arp', inst: arpInstEns, on: evHasArp },
+        { k: 'spark', inst: sparkInstEns, on: (ev.sparkles || []).length > 0 }
       ];
-      var evNeed = Math.max(0, ensN - 1), evEn = {};
-      for (var ei = 0; ei < evAux.length && evNeed > 0; ei++) if (evAux[ei].on) { evEn[evAux[ei].k] = true; evNeed--; }
-      if (!evEn.arp) evArp = evArp.filter(function (a5) { return !!a5.perc; });
-      if (!evEn.perc) evArp = evArp.filter(function (a5) { return !a5.perc; });
+      var evChosen = [inst], evMap = {}, evNeed = Math.max(0, ensN - 1);
+      for (var ei2 = 0; ei2 < evSlots.length; ei2++) {
+        var es = evSlots[ei2];
+        if (!es.on || !es.inst) continue;
+        if (evNeed > 0 && evChosen.indexOf(es.inst) < 0) { evMap[es.k] = es.inst; evChosen.push(es.inst); evNeed--; }
+      }
+      function evReuse(pref) {
+        for (var ri2 = 0; ri2 < pref.length; ri2++) if (evMap[pref[ri2]]) return evMap[pref[ri2]];
+        return evChosen.length > 1 ? evChosen[1] : evChosen[0];
+      }
+      if ((ev.chords || []).length && !evMap.pad) evMap.pad = evReuse(['arp', 'spark']);
+      if (evHasArp && !evMap.arp) evMap.arp = evReuse(['pad', 'spark']);
+      if ((ev.sparkles || []).length && !evMap.spark) evMap.spark = evReuse(['pad', 'arp']);
+      if (evHasPerc && !evMap.perc) evMap.perc = evReuse(['pad', 'arp']);
+      var evSolo = ensN <= 1;
       return {
         id: 't' + seed.toString(36) + '-' + style.id,
         tuning: 'A4=432Hz', tag: '天籁', engine: 'piece432',
-        mode: ensN <= 1 ? 'solo' : (ensN === 2 ? 'duo' : 'ensemble'), arpInst: arpInstEns, counterInst: arpInstEns, sparkInst: sparkInstEns,
+        mode: evSolo ? 'solo' : (ensN === 2 ? 'duo' : 'ensemble'),
+        arpInst: evMap.arp || evMap.pad || inst,
+        counterInst: evMap.arp || evMap.pad || inst,
+        sparkInst: evMap.spark || evMap.pad || inst,
         name: opts.name || autoName,
         styleId: style.id, mood: style.mood, bpm: bpm, root: root, scaleName: style.scale,
         instrument: inst, seed: seed, bars: ev.bars, created: opts.created || Date.now(),
-        percInst: evEn.perc ? ev.percInst : null, legato: ev.legato, doubleInst: null, chordInst: evEn.chord ? padInst : 'harp', gain: style.gain || 1,
-        wet: style.wet, melody: ev.melody, chords: evEn.chord ? ev.chords : [], drums: ensN <= 1 ? [] : ev.drums, sparkles: evEn.spark ? ev.sparkles : [], bassline: ev.bassline, arp: evArp, counter: evEn.counter ? ev.counter : [], motifNames: ev.motifNames
+        percInst: evMap.perc || null, legato: ev.legato,
+        doubleInst: (!evSolo && ev.legato && evMap.pad) ? evMap.pad : null,
+        chordInst: evMap.pad || 'harp', gain: style.gain || 1,
+        wet: style.wet, melody: ev.melody,
+        chords: evSolo ? [] : ev.chords, drums: evSolo ? [] : ev.drums,
+        sparkles: evSolo ? [] : ev.sparkles, bassline: ev.bassline,
+        arp: evSolo ? [] : evArp, counter: evSolo ? [] : ev.counter,
+        motifNames: ev.motifNames
       };
     }
     var octJit = rndSel() < 0.4 ? (rndSel() < 0.5 ? 12 : -12) : 0;
@@ -6880,46 +6905,50 @@
     [melody, chords, drums, sparkles, bassline, arp, counter].forEach(function (arr) {
       for (var vi = 0; vi < arr.length; vi++) if (arr[vi] && arr[vi].vel) arr[vi].vel = Math.max(0.02, Math.min(0.95, arr[vi].vel * softK));
     });
-    /* 按件数挑声部：可用声部里按 和声 → 琶音 → 打击 → 点缀 → 对位 补到 ensN 件 */
+    /* 件数只决定"用几种音色"：各声部照旧全响，多出来的声部复用已选音色 */
     var hasArpNotes = arp.some(function (a4) { return !a4.perc; });
     var hasPercNotes = arp.some(function (a4) { return !!a4.perc; });
-    var aux = [
-      { key: 'chord', on: chords.length > 0 },
-      { key: 'arp', on: hasArpNotes },
-      { key: 'perc', on: hasPercNotes },
-      { key: 'spark', on: sparkles.length > 0 },
-      { key: 'counter', on: counter.length > 0 }
+    var slots = [
+      { k: 'pad', inst: padInst, on: chords.length > 0 },
+      { k: 'perc', inst: percLayer ? percLayer.inst : null, on: hasPercNotes },
+      { k: 'arp', inst: arpInstEns, on: hasArpNotes },
+      { k: 'spark', inst: sparkInstEns, on: sparkles.length > 0 },
+      { k: 'counter', inst: extraInst, on: counter.length > 0 }
     ];
-    var need = Math.max(0, ensN - 1);
-    var en = {};
-    for (var ai = 0; ai < aux.length && need > 0; ai++) {
-      if (aux[ai].on) { en[aux[ai].key] = true; need--; }
+    var chosenInsts = [inst], layerInst = {}, needInst = Math.max(0, ensN - 1);
+    for (var si2 = 0; si2 < slots.length; si2++) {
+      var sl3 = slots[si2];
+      if (!sl3.on) continue;
+      if (needInst > 0 && chosenInsts.indexOf(sl3.inst) < 0) { layerInst[sl3.k] = sl3.inst; chosenInsts.push(sl3.inst); needInst--; }
     }
-    var hasPerc = !!en.perc;
-    if (!en.chord) chords.length = 0;
-    if (!en.arp) arp = arp.filter(function (a4) { return !!a4.perc; });
-    if (!en.perc) arp = arp.filter(function (a4) { return !a4.perc; });
-    if (!en.spark) sparkles.length = 0;
-    if (!en.counter) counter.length = 0;
-    if (ensN === 1) drums.length = 0;
-    else if (ensN === 2) drums = drums.filter(function (d) { return d.kind === 'hat'; });
-    /* 最终配器：每件声部一个音色，保证互不重复 */
-    var finalArp = en.arp ? arpInstEns : compInst;
-    var finalChord = en.chord ? (mode === 'duo' ? compInst : padInst) : (chordBedInst || 'harp');
-    var finalSpark = en.spark ? sparkInstEns : finalChord;
-    var finalCounter = en.counter ? extraInst : finalArp;
+    function reuseInst(prefer) {
+      for (var ri = 0; ri < prefer.length; ri++) if (layerInst[prefer[ri]]) return layerInst[prefer[ri]];
+      return chosenInsts.length > 1 ? chosenInsts[1] : chosenInsts[0];
+    }
+    if (chords.length && !layerInst.pad) layerInst.pad = reuseInst(['arp', 'spark']);
+    if (hasArpNotes && !layerInst.arp) layerInst.arp = reuseInst(['pad', 'spark']);
+    if (sparkles.length && !layerInst.spark) layerInst.spark = reuseInst(['pad', 'arp']);
+    if (counter.length && !layerInst.counter) layerInst.counter = reuseInst(['pad', 'arp', 'spark']);
+    if (hasPercNotes && !layerInst.perc) layerInst.perc = reuseInst(['pad', 'arp']);
+    if (ensN === 1) {
+      chords.length = 0; drums.length = 0; sparkles.length = 0; counter.length = 0;
+      arp.length = 0; layerInst = {};
+    } else if (ensN === 2) {
+      drums = drums.filter(function (d) { return d.kind === 'hat'; });
+    }
     return {
       id: 't' + seed.toString(36) + '-' + style.id,
       tuning: 'A4=432Hz', tag: '天籁', engine: 'piece432',
-      mode: mode, arpInst: mode === 'solo' ? inst : finalArp, counterInst: finalCounter, sparkInst: finalSpark,
+      mode: mode, arpInst: mode === 'solo' ? inst : (layerInst.arp || padInst), counterInst: layerInst.counter || inst, sparkInst: layerInst.spark || padInst,
       name: opts.name || autoName,
       styleId: style.id, mood: style.mood, bpm: bpm, root: root, scaleName: scaleName,
       instrument: inst, seed: seed, bars: bars, created: opts.created || Date.now(),
       motifNames: [motifName(pair[0]), motifName(pair[1]), motifName(mCKey)],
       motifKeys: [pair[0], pair[1], mCKey],
       gain: style.gain || 1,
-      percInst: hasPerc ? percLayer.inst : null,
-      legato: style.legato || 0, doubleInst: null, chordInst: finalChord,
+      percInst: layerInst.perc || null,
+      legato: style.legato || 0, doubleInst: (ensN >= 2 && style.legato && layerInst.pad) ? layerInst.pad : null,
+      chordInst: layerInst.pad || chordBedInst || 'harp',
       wet: style.wet, melody: melody, chords: chords, drums: drums, sparkles: sparkles, bassline: bassline, arp: arp, counter: counter
     };
   }
