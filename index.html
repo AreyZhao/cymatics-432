@@ -5911,7 +5911,7 @@
         }
       }
     }
-    return { bars: totalBars, melody: melody, chords: chords, drums: drums, sparkles: sparkles, bassline: bassline, arp: arp, counter: [], percInst: percEv2 ? percEv2.inst : null, legato: style.legato || 0, doubleInst: style.legato ? 'violin' : null, chordInst: style.legato ? 'violin' : 'harp', motifNames: [motifName(evPair[0]), motifName(evPair[1])] };
+    return { bars: totalBars, melody: melody, chords: chords, drums: drums, sparkles: sparkles, bassline: bassline, arp: arp, counter: [], percInst: percEv2 ? percEv2.inst : null, legato: style.legato || 0, doubleInst: style.legato ? 'violin' : null, chordInst: style.legato ? 'violin' : 'harp', motifNames: [motifName(evPair[0]), motifName(evPair[1])], motifKeys: [evPair[0], evPair[1]] };
   }
 
   var INST_PROFILES = {
@@ -6484,9 +6484,9 @@
     var mode = ensN === 1 ? 'solo' : (ensN === 2 ? 'duo' : 'ensemble');
     var inst = lead;
     /* 合奏配器：先从风格音色池里挑，池子不够再补通用音色，保证不重复 */
-    var ENS_PAD = ['harp', 'ep', 'piano', 'musicbox', 'guzheng', 'violin', 'synth', 'bell'];
-    var ENS_ARP = ['piano', 'ep', 'harp', 'marimba', 'guzheng', 'bell', 'musicbox', 'synth'];
-    var ENS_SPARK = ['bell', 'musicbox', 'marimba', 'bianzhong', 'harp', 'piano', 'guzheng'];
+    var ENS_PAD = ['harp', 'ep', 'piano', 'violin', 'guzheng', 'synth', 'clarinet'];
+    var ENS_ARP = ['piano', 'ep', 'harp', 'marimba', 'guzheng', 'musicbox', 'synth'];
+    var ENS_SPARK = ['bell', 'musicbox', 'marimba', 'bianzhong', 'harp'];
     var ENS_EXTRA = ['clarinet', 'flute', 'violin', 'panflute', 'recorder', 'harp', 'guitar', 'pipa'];
     var chosen = [lead];
     function pickEns(cands) {
@@ -6550,7 +6550,7 @@
         chords: evSolo ? [] : ev.chords, drums: evSolo ? [] : ev.drums,
         sparkles: evSolo ? [] : ev.sparkles, bassline: ev.bassline,
         arp: evSolo ? [] : evArp, counter: evSolo ? [] : ev.counter,
-        motifNames: ev.motifNames
+        motifNames: ev.motifNames, motifKeys: ev.motifKeys || []
       };
     }
     var octJit = rndSel() < 0.4 ? (rndSel() < 0.5 ? 12 : -12) : 0;
@@ -6961,7 +6961,13 @@
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(LEARN_KEY) || 'null'); } catch (e) { raw = null; }
     if (raw && raw.w && raw.w.length === LEARN_DIM) {
-      learn.n = raw.n || 0; learn.w = raw.w.map(function (x) { return Math.max(-2.5, Math.min(2.5, x || 0)); }); learn.motif = raw.motif || {};
+      learn.n = raw.n || 0; learn.w = raw.w.map(function (x) { return Math.max(-2.5, Math.min(2.5, x || 0)); });
+      learn.motif = {};
+      var rawM = raw.motif || {};
+      for (var mk6 in rawM) {
+        var mv = Math.max(-1.5, Math.min(1.5, rawM[mk6] || 0));
+        if (Math.abs(mv) >= 0.05) learn.motif[mk6] = mv;
+      }
       learn.stylePref = raw.stylePref || {}; learn.likes = raw.likes || 0; learn.dislikes = raw.dislikes || 0;
       learn.streak = raw.streak || 0; learn.recent = raw.recent || []; learn.lastStyle = raw.lastStyle || null;
     } else {
@@ -7072,8 +7078,8 @@
     renderLearnBar();
   }
   function motifBias(key) {
-    var b = learn.motif[key] || 0;
-    return Math.max(0.15, 1 + b * 0.55);
+    var b = Math.max(-1.5, Math.min(1.5, learn.motif[key] || 0));
+    return Math.max(0.3, 1 + b * 0.28);
   }
   function learnBlend() {
     /* 没有点赞、或踩远多于赞时降低学习权重，避免"全踩"把生成带偏 */
@@ -7156,7 +7162,9 @@
     return ev;
   }
 
+  var schedCount = 0;   /* 已排期的音符数：盲听时用来判断有没有真的在响 */
   function scheduleEvent(ev, when, p, bus) {
+    schedCount++;
     var liveInst = state.instOverride || p.instrument;
     if (ev.kind === 'melody') {
       Audio.note(ev.midi, { when: when, vel: ev.vel, wet: p.wet == null ? 0.45 : p.wet, inst: liveInst, bus: bus, cents: ev.cents, dur: ev.dur });
@@ -7757,7 +7765,7 @@
   var AB_KEY = 'cz_ab_v1', AB_SECS = 14;
   var abData = [];
   try { var rawAB = JSON.parse(localStorage.getItem(AB_KEY) || '[]'); if (Array.isArray(rawAB)) abData = rawAB; } catch (e4) {}
-  var ab = { a: null, b: null, playing: null, timer: 0, revealed: false, gen: 0 };
+  var ab = { a: null, b: null, playing: null, timer: 0, watch: 0, revealed: false, gen: 0 };
   function abSave() { try { localStorage.setItem(AB_KEY, JSON.stringify(abData.slice(0, 500))); } catch (e) {} }
   function abInstList(pc) {
     var cand = [pc.instrument];
@@ -7828,6 +7836,14 @@
     var c = document.getElementById('abCount');
     if (c) c.textContent = abData.length + ' 组';
     var tip = document.getElementById('abTip');
+    if (tip && ab.playing) {
+      tip.innerHTML = '<b>' + (ab.playing === 'a' ? 'A' : 'B') + ' 播放中…</b>（约 ' + AB_SECS + ' 秒，可点 ■ 停）';
+      var box = document.getElementById('abStats'); if (box) box.innerHTML = abStatsLine() + '<br>' + abTasteLine();
+      var pa0 = document.getElementById('abPlayA'), pb0 = document.getElementById('abPlayB');
+      if (pa0) pa0.classList.toggle('on', ab.playing === 'a');
+      if (pb0) pb0.classList.toggle('on', ab.playing === 'b');
+      return;
+    }
     if (tip) tip.innerHTML = ab.revealed
       ? '<b>A</b>：' + abDesc(ab.a) + '<br><b>B</b>：' + abDesc(ab.b)
       : '两组随机生成的音乐，风格 / 配器都不同。先听 A 再听 B，选更对味的那个；名字先不告诉你。';
@@ -7840,7 +7856,7 @@
     if (next) next.textContent = ab.revealed ? '↻ 下一组' : '↻ 换一组';
   }
   function abStop() {
-    clearTimeout(ab.timer); ab.timer = 0; ab.playing = null;
+    clearTimeout(ab.timer); ab.timer = 0; clearTimeout(ab.watch); ab.watch = 0; ab.playing = null;
     try { stopSeq(); } catch (e) {}
     abUpdate();
   }
@@ -7851,8 +7867,17 @@
     try { playPiece(pc); } catch (e2) { toast('播放失败：' + e2.message, 2400); return; }
     try { hideNowTitle(); } catch (e3) {}
     ab.playing = which;
+    var before = schedCount;
     clearTimeout(ab.timer);
     ab.timer = setTimeout(function () { abStop(); }, AB_SECS * 1000);
+    clearTimeout(ab.watch);
+    ab.watch = setTimeout(function () {
+      if (ab.playing !== which) return;
+      if (schedCount === before) {
+        try { toast('没发出声音：请把媒体音量调大，或先点一下画面再试', 3200); } catch (e) {}
+        abStop();
+      }
+    }, 1400);
     abUpdate();
   }
   function abNew() {
@@ -7864,10 +7889,15 @@
     var sb = Math.random() < 0.8 ? styles[Math.floor(Math.random() * (styles.length - 1))] : sa;
     if (sb === sa) sb = styles[(styles.indexOf(sa) + 1) % styles.length];
     ab.a = composePiece({ styleId: sa, seed: (Math.random() * 4294967295) >>> 0 });
-    for (var gi = 0; gi < 4; gi++) {
+    var keysA = ab.a.motifKeys || [];
+    for (var gi = 0; gi < 3 && (ab.a.melody || []).length < 100; gi++) ab.a = composePiece({ styleId: sa, seed: (Math.random() * 4294967295) >>> 0 });
+    for (var gi = 0; gi < 5; gi++) {
       ab.b = composePiece({ styleId: sb, seed: (Math.random() * 4294967295) >>> 0 });
       var nA = abInstList(ab.a).length, nB = abInstList(ab.b).length;
-      if (Math.abs(nA - nB) >= 1 || Math.abs(ab.a.bpm - ab.b.bpm) >= 8) break;
+      var keysB = ab.b.motifKeys || [];
+      var shared = keysB.filter(function (k) { return keysA.indexOf(k) >= 0; }).length;
+      var contrast = (Math.abs(nA - nB) >= 1 || Math.abs(ab.a.bpm - ab.b.bpm) >= 8);
+      if (contrast && shared <= 1 && (ab.b.melody || []).length >= 100) break;
     }
     abUpdate();
   }
@@ -7885,9 +7915,15 @@
     if (!tie) {
       var sp = learn.stylePref[w.styleId] || (learn.stylePref[w.styleId] = { like: 0, dislike: 0 });
       sp.like++;
+      /* 盲听比的是配器/风格差异，动机只做很轻的加减，避免旋律越学越单一 */
       var kw = w.motifKeys || [], kl = l.motifKeys || [];
-      for (var a1 = 0; a1 < kw.length; a1++) learn.motif[kw[a1]] = Math.min(4, (learn.motif[kw[a1]] || 0) + 0.3);
-      for (var a2 = 0; a2 < kl.length; a2++) learn.motif[kl[a2]] = Math.max(-1.5, (learn.motif[kl[a2]] || 0) - 0.12);
+      for (var a1 = 0; a1 < kw.length; a1++) learn.motif[kw[a1]] = Math.min(1.2, (learn.motif[kw[a1]] || 0) + 0.08);
+      for (var a2 = 0; a2 < kl.length; a2++) learn.motif[kl[a2]] = Math.max(-1.2, (learn.motif[kl[a2]] || 0) - 0.04);
+    }
+    /* 每轮都让动机权重轻微回中，防止少数动机垄断 */
+    for (var mk5 in learn.motif) {
+      learn.motif[mk5] *= 0.994;
+      if (Math.abs(learn.motif[mk5]) < 0.02) delete learn.motif[mk5];
     }
     learn.n++;
     saveLearn();
