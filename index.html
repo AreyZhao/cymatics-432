@@ -135,6 +135,30 @@
   .chip:hover{background:rgba(255,255,255,.1);color:var(--text)}
   .chip.on{color:#00161c;background:var(--accent);border-color:transparent;font-weight:600}
 
+  /* ---------- 盲听 A/B ---------- */
+  #abPanel{position:fixed;inset:0;z-index:84;display:none;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.66);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+  #abPanel.on{display:flex}
+  .ab-card{width:min(94vw,420px);max-height:88vh;overflow:auto;background:rgba(10,14,20,.98);border:1px solid var(--stroke);border-radius:16px;padding:14px;color:var(--text);display:flex;flex-direction:column;gap:10px}
+  .ab-head{display:flex;align-items:center;gap:8px}
+  .ab-head b{font-size:14px}
+  .ab-head span{font-size:11px;color:var(--muted);margin-left:auto}
+  .ab-head button{background:none;border:0;color:#cfd8e3;font-size:16px;padding:2px 6px}
+  .ab-tip{font-size:11.5px;line-height:1.7;color:var(--muted);min-height:34px}
+  .ab-tip b{color:var(--accent)}
+  .ab-row{display:flex;gap:8px}
+  .ab-row button{flex:1}
+  .ab-big,.ab-sm,.ab-choose button,.ab-row2 button{appearance:none;-webkit-appearance:none;border:1px solid var(--stroke);background:rgba(255,255,255,.05);color:var(--text);font-family:inherit;border-radius:11px;cursor:pointer}
+  .ab-big{padding:14px 8px;font-size:15px;font-weight:600;letter-spacing:.04em}
+  .ab-big.on{background:var(--accent);border-color:transparent;color:#00161c}
+  .ab-sm{padding:8px 12px;font-size:12px}
+  .ab-choose{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .ab-choose button{padding:11px 4px;font-size:12.5px}
+  .ab-choose button:hover{border-color:var(--accent-line)}
+  .ab-row2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .ab-row2 button{padding:8px 10px;font-size:12px}
+  .ab-keep{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted)}
+  .ab-stats{font-size:11px;line-height:1.65;color:var(--accent);opacity:.92;min-height:18px}
+
   /* ---------- 钢琴抽屉 ---------- */
   #piano-drawer{
     position:fixed;left:0;right:0;bottom:var(--nf);z-index:30;
@@ -667,6 +691,7 @@
       <button data-wb="med">🧘 冥想</button>
       <button data-wb="jp">🎼 简谱演奏</button>
       <button data-wb="piano">🎹 键盘</button>
+      <button data-wb="ab">🎧 盲听对比</button>
     </div>
     <div class="wb-sec">🎨 外观与设置</div>
     <div class="wb-grid">
@@ -848,6 +873,32 @@
   <div id="medPanel" hidden></div>
 </div>
 
+<div id="abPanel" hidden>
+  <div class="ab-card">
+    <div class="ab-head"><b>🎧 盲听 A/B</b><span id="abCount">0 组</span><button id="abClose" aria-label="关闭">✕</button></div>
+    <div class="ab-tip" id="abTip">同一段旋律，两种配器。先听 A 再听 B，选更对味的那个；不显示名字，避免先入为主。</div>
+    <div class="ab-row">
+      <button id="abPlayA" class="ab-big">▶ A</button>
+      <button id="abPlayB" class="ab-big">▶ B</button>
+      <button id="abStopBtn" class="ab-sm">■ 停</button>
+    </div>
+    <div class="ab-choose">
+      <button id="abPickA">A 更好</button>
+      <button id="abPickTie">差不多</button>
+      <button id="abPickB">B 更好</button>
+    </div>
+    <div class="ab-row2">
+      <button id="abNext">↻ 下一组</button>
+      <label class="ab-keep"><input id="abKeep" type="checkbox"> 选出的一首存进曲库</label>
+    </div>
+    <div class="ab-stats" id="abStats"></div>
+    <div class="ab-row2">
+      <button id="abExport">⤓ 导出偏好数据</button>
+      <button id="abReset">清空记录</button>
+    </div>
+  </div>
+</div>
+
 <div id="lib">
   <div class="lib-panel">
     <div class="lib-head"><b>曲库</b><span class="lib-note">我的作品 · A4=432Hz</span><button id="libClose" aria-label="关闭">✕</button></div>
@@ -900,7 +951,8 @@
       <li>🎤 <b>哼唱</b>：对着麦克风哼旋律（每个音要稳定约 0.2 秒），自动量化成五声音阶配乐；可在「🎛 设置 → 哼唱」里**直接回放**，满意再保存 MIDI。</li>
       <li>🎹 <b>音色</b>：八音盒 / 电子琴 / 电钢琴 / 长笛 / 钟琴 / 手碟 / 马林巴 / 单簧管 / 电古筝 / 电琵琶 / 编钟 / 小提琴 / 竖琴 / 短笛 / 合成器。每首曲的乐器数按梯次出现：3 件合奏最常见，其次 4 件、5 件，再少一点是二重奏，独奏最少。</li>
       <li>🎛 <b>设置面板</b>：点右下角 🎨 打开三级菜单——音源 / 音色 / 外观 / 创作（含哼唱、录音、曲库）。</li>
-      <li>▦ <b>工作台</b>：创作（换一首 / 生成风格 / 风格微调 / 曲库）、玩法（音游 / 冥想 / 简谱演奏 / 键盘）、外观与设置，以及独立播放的脑波。</li>
+      <li>▦ <b>工作台</b>：创作（换一首 / 生成风格 / 风格微调 / 曲库）、玩法（音游 / 冥想 / 简谱演奏 / 键盘 / 盲听对比）、外观与设置，以及独立播放的脑波。</li>
+      <li>🎧 <b>盲听对比</b>：两组音乐不给名字，先听 A 再听 B，选更对味的那个。选择会喂给偏好模型（越选越准），数据可在面板里导出。</li>
     </ul>
     <h3>浏览器兼容</h3>
     <ul>
@@ -7670,6 +7722,161 @@
     });
   })();
 
+
+  /* ============ 盲听 A/B：两段不给名字，选更对味的，用于偏好学习 ============ */
+  var AB_KEY = 'cz_ab_v1', AB_SECS = 14;
+  var abData = [];
+  try { var rawAB = JSON.parse(localStorage.getItem(AB_KEY) || '[]'); if (Array.isArray(rawAB)) abData = rawAB; } catch (e4) {}
+  var ab = { a: null, b: null, playing: null, timer: 0, revealed: false, gen: 0 };
+  function abSave() { try { localStorage.setItem(AB_KEY, JSON.stringify(abData.slice(0, 500))); } catch (e) {} }
+  function abInstList(pc) {
+    var cand = [pc.instrument];
+    if ((pc.chords || []).length) cand.push(pc.chordInst);
+    if ((pc.arp || []).some(function (x) { return !x.perc; })) cand.push(pc.arpInst);
+    if ((pc.sparkles || []).length) cand.push(pc.sparkInst);
+    if ((pc.arp || []).some(function (x) { return !!x.perc; })) cand.push(pc.percInst);
+    if ((pc.counter || []).length) cand.push(pc.counterInst);
+    var out = [];
+    cand.forEach(function (x) { if (x && out.indexOf(x) < 0) out.push(x); });
+    return out;
+  }
+  function abDesc(pc) {
+    if (!pc) return '';
+    var st = styleById(pc.styleId);
+    return (st ? st.icon + ' ' + st.name : pc.styleId) + ' · ' + abInstList(pc).length + ' 件 · ' + pc.bpm + ' BPM';
+  }
+  function abStatsLine() {
+    if (!abData.length) return '还没有数据：评几组就能开始学习';
+    var aw = 0, bw = 0, tie = 0, ensSum = 0, win = {};
+    abData.forEach(function (r) {
+      ensSum += (r.a.insts || 0) + (r.b.insts || 0);
+      if (r.pick === 'a') { aw++; win[r.a.style] = (win[r.a.style] || 0) + 1; }
+      else if (r.pick === 'b') { bw++; win[r.b.style] = (win[r.b.style] || 0) + 1; }
+      else tie++;
+    });
+    var top = '', best = 0;
+    Object.keys(win).forEach(function (k) { if (win[k] > best) { best = win[k]; top = k; } });
+    return '已评 ' + abData.length + ' 组 · A 胜 ' + aw + ' / B 胜 ' + bw + ' / 平 ' + tie +
+      ' · 平均 ' + (ensSum / (abData.length * 2)).toFixed(1) + ' 件乐器' +
+      (top ? ' · 最常赢：' + scoreStyleName(top) : '');
+  }
+  function scoreStyleName(id) { var st = styleById(id); return st ? st.name : id; }
+  function abUpdate() {
+    var c = document.getElementById('abCount');
+    if (c) c.textContent = abData.length + ' 组';
+    var tip = document.getElementById('abTip');
+    if (tip) tip.innerHTML = ab.revealed
+      ? '<b>A</b>：' + abDesc(ab.a) + '<br><b>B</b>：' + abDesc(ab.b)
+      : '两组随机生成的音乐，风格 / 配器都不同。先听 A 再听 B，选更对味的那个；名字先不告诉你。';
+    var pa = document.getElementById('abPlayA'), pb = document.getElementById('abPlayB');
+    if (pa) pa.classList.toggle('on', ab.playing === 'a');
+    if (pb) pb.classList.toggle('on', ab.playing === 'b');
+    var st = document.getElementById('abStats');
+    if (st) st.textContent = abStatsLine();
+    var next = document.getElementById('abNext');
+    if (next) next.textContent = ab.revealed ? '↻ 下一组' : '↻ 换一组';
+  }
+  function abStop() {
+    clearTimeout(ab.timer); ab.timer = 0; ab.playing = null;
+    try { stopSeq(); } catch (e) {}
+    abUpdate();
+  }
+  function abPlay(which) {
+    var pc = which === 'a' ? ab.a : ab.b;
+    if (!pc) return;
+    try { Audio.ensure(); } catch (e) {}
+    try { playPiece(pc); } catch (e2) { toast('播放失败：' + e2.message, 2400); return; }
+    try { hideNowTitle(); } catch (e3) {}
+    ab.playing = which;
+    clearTimeout(ab.timer);
+    ab.timer = setTimeout(function () { abStop(); }, AB_SECS * 1000);
+    abUpdate();
+  }
+  function abNew() {
+    abStop();
+    ab.revealed = false;
+    var styles = ['aurora', 'night', 'neon', 'pulse', 'grow'];
+    var sa = styles[Math.floor(Math.random() * styles.length)];
+    var sb = Math.random() < 0.3 ? sa : styles[Math.floor(Math.random() * styles.length)];
+    ab.a = composePiece({ styleId: sa, seed: (Math.random() * 4294967295) >>> 0 });
+    ab.b = composePiece({ styleId: sb, seed: (Math.random() * 4294967295) >>> 0 });
+    abUpdate();
+  }
+  function abLearn(w, l, tie) {
+    if (!w || !l) return;
+    var fw = featuresOf(w), fl = featuresOf(l), d = [];
+    for (var i = 0; i < LEARN_DIM; i++) d.push(fw[i] - fl[i]);
+    var pred = learnPred(d), target = tie ? 0.5 : 1, lr = 0.14;
+    for (var j = 0; j < LEARN_DIM; j++) {
+      learn.w[j] += lr * (target - pred) * d[j];
+      if (learn.w[j] > 4) learn.w[j] = 4;
+      if (learn.w[j] < -4) learn.w[j] = -4;
+    }
+    if (!tie) {
+      var sp = learn.stylePref[w.styleId] || (learn.stylePref[w.styleId] = { like: 0, dislike: 0 });
+      sp.like++;
+      var kw = w.motifKeys || [], kl = l.motifKeys || [];
+      for (var a1 = 0; a1 < kw.length; a1++) learn.motif[kw[a1]] = Math.min(4, (learn.motif[kw[a1]] || 0) + 0.3);
+      for (var a2 = 0; a2 < kl.length; a2++) learn.motif[kl[a2]] = Math.max(-1.5, (learn.motif[kl[a2]] || 0) - 0.12);
+    }
+    learn.n++;
+    saveLearn();
+    try { renderLearnBar(); } catch (e) {}
+  }
+  function abPick(choice) {
+    if (!ab.a || !ab.b || ab.revealed) return;
+    abStop();
+    if (choice === 'a') abLearn(ab.a, ab.b, false);
+    else if (choice === 'b') abLearn(ab.b, ab.a, false);
+    else abLearn(ab.a, ab.b, true);
+    var rec = {
+      t: Date.now(), pick: choice,
+      a: { style: ab.a.styleId, bpm: ab.a.bpm, insts: abInstList(ab.a).length, motifs: ab.a.motifKeys || [], feat: featuresOf(ab.a) },
+      b: { style: ab.b.styleId, bpm: ab.b.bpm, insts: abInstList(ab.b).length, motifs: ab.b.motifKeys || [], feat: featuresOf(ab.b) }
+    };
+    abData.unshift(rec);
+    if (abData.length > 500) abData.length = 500;
+    abSave();
+    var keep = document.getElementById('abKeep');
+    if (keep && keep.checked) {
+      var win = choice === 'a' ? ab.a : (choice === 'b' ? ab.b : null);
+      if (win) { try { saveLibraryPiece(win); toast('⭐ 已存进曲库：' + win.name, 1800); } catch (e) {} }
+    }
+    ab.revealed = true;
+    abUpdate();
+    if (!(keep && keep.checked)) toast(choice === 'tie' ? '已记录：差不多' : '已记录：' + (choice === 'a' ? 'A' : 'B') + ' 更好', 1600);
+  }
+  window.__abOpen = function () {
+    var p = document.getElementById('abPanel');
+    if (!p) return;
+    p.hidden = false; p.classList.add('on');
+    if (!ab.a || !ab.b) abNew(); else abUpdate();
+  };
+  (function bindAB() {
+    var p = document.getElementById('abPanel');
+    if (!p) return;
+    var close = document.getElementById('abClose'); if (close) close.addEventListener('click', function () { abStop(); p.hidden = true; p.classList.remove('on'); });
+    var pa = document.getElementById('abPlayA'); if (pa) pa.addEventListener('click', function () { abPlay('a'); });
+    var pb = document.getElementById('abPlayB'); if (pb) pb.addEventListener('click', function () { abPlay('b'); });
+    var st = document.getElementById('abStopBtn'); if (st) st.addEventListener('click', abStop);
+    var qa = document.getElementById('abPickA'); if (qa) qa.addEventListener('click', function () { abPick('a'); });
+    var qt = document.getElementById('abPickTie'); if (qt) qt.addEventListener('click', function () { abPick('tie'); });
+    var qb = document.getElementById('abPickB'); if (qb) qb.addEventListener('click', function () { abPick('b'); });
+    var nx = document.getElementById('abNext'); if (nx) nx.addEventListener('click', abNew);
+    var ex = document.getElementById('abExport'); if (ex) ex.addEventListener('click', function () {
+      try {
+        var d = new Date(), pad = function (n) { return n < 10 ? '0' + n : '' + n; };
+        var nm = '盲听偏好-' + (d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.json';
+        downloadFile(nm, new Blob([JSON.stringify({ rounds: abData, learn: learn }, null, 1)], { type: 'application/json' }));
+        toast('⤓ 已导出 ' + abData.length + ' 组偏好数据', 2200);
+      } catch (e) { toast('导出失败：' + e.message, 2600); }
+    });
+    var rs = document.getElementById('abReset'); if (rs) rs.addEventListener('click', function () {
+      abData = []; abSave(); abUpdate(); toast('已清空盲听记录', 1800);
+    });
+    p.addEventListener('click', function (e) { if (e.target === p) { abStop(); p.hidden = true; p.classList.remove('on'); } });
+  })();
+
   /* ---------- 歌名浮窗菜单 ---------- */
   var titleMenu = $('titleMenu');
   function hideTitleMenu() {
@@ -10134,6 +10341,7 @@
         else if (act === 'med') { if ($('medBtn')) $('medBtn').click(); }
         else if (act === 'jp') { if (window.__jpOpen) window.__jpOpen(); }
         else if (act === 'piano') { if ($('pianoBtn')) $('pianoBtn').click(); }
+        else if (act === 'ab') { if (window.__abOpen) window.__abOpen(); }
         else if (act === 'look') { openSheet(); sheetGo('look'); }
         else if (act === 'full') { openSheet(); }
         else if (act === 'help') { var h = $('help'); if (h) h.classList.add('on'); }
