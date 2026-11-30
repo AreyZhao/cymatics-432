@@ -149,6 +149,9 @@
   }
   #piano-drawer::-webkit-scrollbar{display:none}
   #piano-drawer.open{transform:translateY(0)}
+  /* 键位放得下时关掉横向拖拽：这样手指在琴键上横滑＝滑键，而不是滚动键盘 */
+  #piano-drawer.nopan{overflow-x:hidden;touch-action:none}
+  #piano-drawer.nopan .key{touch-action:none}
   .piano-inner{position:relative;display:flex;height:100%;width:100%;min-width:100%}
   .piano-inner.scroll{width:max-content;min-width:0}
   .key{position:relative;border-radius:0 0 7px 7px;cursor:pointer;touch-action:pan-x;transition:background .08s,box-shadow .12s,transform .08s}
@@ -156,7 +159,7 @@
     flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;
     background:linear-gradient(180deg,rgba(255,255,255,.46),rgba(255,255,255,.22) 52%,var(--pat-soft));
     border:1px solid var(--pat-line);border-top:none;border-left-color:rgba(0,0,0,.55);
-    color:rgba(234,244,247,.82);font-size:10px;font-weight:600;z-index:1;
+    color:rgba(234,244,247,.5);font-size:10px;font-weight:600;z-index:1;
     box-shadow:inset 0 -10px 16px rgba(0,0,0,.26),inset 0 -2px 0 var(--pat-line),inset 0 1px 0 rgba(255,255,255,.22);
   }
   .piano-inner.scroll .key.white{flex:0 0 auto;width:var(--kw,26px)}
@@ -9701,6 +9704,8 @@
 
   function isWhiteKey(midi) { return WHITE_PC.indexOf(((midi % 12) + 12) % 12) >= 0; }
 
+  /* 发声整体升八度的乐器：键盘上的音高标记要跟着声音走，否则标 C4 听到 C5 */
+  var KEY_OCT = { flute: 12, piccolo: 12 };
   function buildPiano(rangeKey) {
     var range = RANGES[rangeKey] || RANGES['13'];
     var notes = [];
@@ -9711,9 +9716,14 @@
 
     pianoInner.innerHTML = '';
     pianoInner.className = 'piano-inner' + (scrollMode ? ' scroll' : '');
+    /* 放得下就不要横向滚动，否则手指横滑会变成拖动键盘（滑键失效） */
+    try { pianoDrawer.classList.toggle('nopan', !scrollMode); } catch (e) {}
     if (scrollMode) pianoInner.style.setProperty('--kw', kw + 'px');
     keyEls = {};
 
+    var ww = 100 / whites;              /* 一个白键的宽度（%） */
+    var bw = ww * 0.6;                  /* 黑键约 0.6 个白键宽，才像钢琴 */
+    var octShift = KEY_OCT[state.instrument] || 0;
     var whiteIdx = 0;
     notes.forEach(function (midi) {
       var el = document.createElement('div');
@@ -9721,16 +9731,16 @@
       el.className = 'key ' + (white ? 'white' : 'black');
       el.dataset.midi = midi;
       var pc = midi % 12;
-      var octave = Math.floor(midi / 12) - 1;
+      var octave = Math.floor((midi + octShift) / 12) - 1;
       if (white) {
-        if (rangeKey === '13') el.textContent = (pc === 0 ? 'C' + octave : NOTE_NAMES[pc]);
-        else if (pc === 0) el.textContent = 'C' + octave;
+        /* 只在 A 键上标音高（A1/A2/A3…，432Hz 的基准音），其余键留白 */
+        if (pc === 9) el.textContent = 'A' + octave;
         whiteIdx++;
       } else if (scrollMode) {
         el.style.left = (whiteIdx * kw - kw * 0.31) + 'px';
       } else {
-        var ww = 100 / whites;
-        el.style.left = (whiteIdx * ww - 3.1) + '%';
+        el.style.width = bw.toFixed(3) + '%';
+        el.style.left = (whiteIdx * ww - bw / 2).toFixed(3) + '%';
       }
       el.addEventListener('pointerdown', function (e) {
         e.preventDefault();
@@ -9749,6 +9759,10 @@
     keyDrag = { lastMidi: null };
     var el = e.target && e.target.closest ? e.target.closest('.key') : null;
     if (el && el.dataset.midi) keyDrag.lastMidi = +el.dataset.midi;
+    if (pianoDrawer.classList.contains('nopan')) {
+      try { e.preventDefault(); } catch (e2) {}
+      try { pianoInner.setPointerCapture(e.pointerId); } catch (e3) {}
+    }
   }, true);
   window.addEventListener('pointermove', function (e) {
     if (!keyDrag) return;
@@ -9858,6 +9872,8 @@
     state.instOverride = id;
     markInstBtns(id);
     try { localStorage.setItem('cz_inst', id); } catch (e) {}
+    /* 键盘开着时换乐器，音高标记要跟着换（长笛/短笛整体升八度） */
+    if (pianoDrawer && pianoDrawer.classList.contains('open')) buildPiano(state.keyRange || '13');
   }
 
   /* ---------- 三级菜单（设置） ---------- */
