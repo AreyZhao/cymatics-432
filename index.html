@@ -3114,7 +3114,6 @@
     '震撼': [[0, 1, 2, 3, 4, 5, 6, 7], [0, 1, 2, 4, 5, 6], [0, 2, 3, 4, 6, 7]],
     '律动': [[0, 1.5, 2.5, 4, 6], [0, 2, 4, 5, 6]]
   };
-  var SCHOOL_PAT_EXTRA = [[0, 1, 2, 4, 6], [0, 0.5, 1.5, 2, 3.5, 5], [0, 2, 3, 4.5, 6, 7], [0, 1.5, 3, 4, 5.5, 6]];
   var CONTOURS = [[0, 1, 2, 1, 0, 1], [1, 2, 1, 0, 1, 2], [0, 1, 0, -1, 0, 1], [2, 1, 0, 1, 2, 1]];
 
   /* 经典动机库：公共领域旋律型提炼（250 条，覆盖巴洛克/古典/浪漫/印象/东方/世界/拉格/圣咏） */
@@ -6928,35 +6927,11 @@
     var octJit = rndSel() < 0.4 ? (rndSel() < 0.5 ? 12 : -12) : 0;
     var OCT = Math.max(12, Math.min(36, (OCT || 24) + octJit));
     var LIVE = (style.liveliness || 1) * (0.8 + rndSel() * 0.5);
-    /* 学校/进行/节奏型/曲式都随曲随机，减少"同一首的变体"感 */
-    var SCHOOL_IDS = ['mozart', 'bach', 'debussy', 'schubert', 'part', 'beethoven', 'bruckner', 'bartok', 'reich'];
-    var schoolId = (rnd() < 0.5 && style.school) ? style.school : SCHOOL_IDS[Math.floor(rnd() * SCHOOL_IDS.length)];
-    var school = SCHOOLS[schoolId] || SCHOOLS.mozart;
-    var prog;
-    if (rnd() < 0.28) {
-      var slProg = (SCALES[style.scale] || SCALES.penta).length;
-      prog = [];
-      var dSeed = Math.floor(rnd() * slProg);
-      for (var piP = 0; piP < 6; piP++) {
-        dSeed = ((dSeed + [-2, -1, 1, 2, 3][Math.floor(rnd() * 5)]) % slProg + slProg) % slProg;
-        prog.push(dSeed);
-      }
-    } else {
-      prog = school.prog[Math.floor(rnd() * school.prog.length)];
-    }
-    var patPool = (style.pats || []).concat(school.pats || []).concat(SCHOOL_PAT_EXTRA);
+    var school = SCHOOLS[style.school] || SCHOOLS.mozart;
+    var prog = school.prog[Math.floor(rnd() * school.prog.length)];
+    var patPool = style.pats || school.pats;
     var pat = patPool[Math.floor(rnd() * patPool.length)];
     var contour = CONTOURS[Math.floor(rnd() * CONTOURS.length)];
-    var FORM_POOL = [
-      ['A', 'A1', 'B', 'A2', 'C', 'B1', 'A3', 'A1', 'B2'],
-      ['A', 'B', 'A2', 'B1', 'A3', 'C', 'B2', 'A1', 'B1'],
-      ['A', 'A1', 'B', 'B1', 'A2', 'C', 'A3', 'B2', 'A2'],
-      ['A', 'B', 'A1', 'A2', 'B1', 'A3', 'C', 'B2', 'A1'],
-      ['A', 'A2', 'B', 'A1', 'C', 'A3', 'B1', 'A2', 'B2'],
-      ['A', 'A1', 'B', 'A3', 'B1', 'A2', 'C', 'B2', 'A1']
-    ];
-    var FORM = FORM_POOL[Math.floor(rnd() * FORM_POOL.length)];
-    var swapAB = rnd() < 0.32;      /* 交换两个主题：轮廓走向直接换一种 */
 
     /* ===== 结构：按风格定制前奏长度 → 主题进入 → 逐层叠加 → 渐弱收尾 ===== */
     var secPerBar = 240 / bpm;
@@ -7093,6 +7068,7 @@
           var role;
           if (melIdx >= melCount - 1) role = 'cad';
           else {
+            var FORM = ['A', 'A1', 'B', 'A2', 'C', 'B1', 'A3', 'A1', 'B2'];
             role = FORM[melIdx % FORM.length];
           }
           var mline, invert = false, seq = 0, octShift = 0;
@@ -7105,7 +7081,6 @@
           else if (role === 'B2') { mline = mB; octShift = rnd() < 0.5 ? 12 : 0; seq = 1; }
           else if (role === 'C') { mline = mC; }
           else { mline = mA.slice(Math.max(0, mA.length - 6)); }
-          if (swapAB) { if (mline === mA) mline = mB; else if (mline === mB) mline = mA; }
           var degW = deg + seq;
           if (prevEndDeg != null && role !== 'cad' && rnd() < 0.65) degW = prevEndDeg + seq;
           for (var mi2 = 0; mi2 < mline.length; mi2++) {
@@ -7330,6 +7305,14 @@
   var LEARN_DIM = 24;
   var learn = { n: 0, w: [], motif: {}, stylePref: {}, likes: 0, dislikes: 0, streak: 0, recent: [], lastStyle: null };
   (function initLearn() {
+    /* 偏好权重要求彻底删除：清掉历史盲测/学习存档，之后从零开始 */
+    try {
+      ['cz_learn_v3', 'cz_learn_v2', 'cz_learn', 'cz_ab_v1', 'cz_ab_v2', 'cz_ab_archive', 'cz_ab_seen', 'cz_motif_bias', 'cz_motif_recent']
+        .forEach(function (k) { localStorage.removeItem(k); });
+      var kill = [];
+      for (var kk in localStorage) { if (/^cz_(ab|learn|pref|motif_bias)/.test(kk)) kill.push(kk); }
+      kill.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e0) {}
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(LEARN_KEY) || 'null'); } catch (e) { raw = null; }
     if (raw && raw.w && raw.w.length === LEARN_DIM) {
@@ -7464,14 +7447,10 @@
     renderLearnBar();
   }
   function motifBias(key) {
-    var b = Math.max(-1.5, Math.min(1.5, learn.motif[key] || 0));
-    return Math.max(0.3, 1 + b * 0.28);
+    return 1;   /* 旧盲测偏好已清空，动机不再被历史权重倾斜 */
   }
   function learnBlend() {
-    /* 没有点赞、或踩远多于赞时降低学习权重，避免"全踩"把生成带偏 */
-    var likesRatio = learn.likes / Math.max(1, learn.likes + learn.dislikes);
-    var trust = Math.max(0.15, Math.min(1, likesRatio * 1.6));
-    return Math.min(26, learn.n * 2.6) * trust;
+    return 0;   /* 盲测偏好权重已全线清零：选曲只按音乐性打分 */
   }
   /* 连续踩时优先换风格；被踩最多的风格降权 */
   function styleScoreForRotation(id) {
