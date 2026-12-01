@@ -7553,7 +7553,7 @@
     }
     if (!skel) skel = SKELETONS[Math.floor(rnd() * SKELETONS.length)];
 
-    var bpm = Math.round(skel.bpm * (0.94 + rnd() * 0.12));
+    var bpm = Math.max(60, Math.min(150, Math.round(skel.bpm * (0.94 + rnd() * 0.12))));
     var trans = [0, 0, 0, 2, -2, 5, 7][Math.floor(rnd() * 7)];   /* 整体移调（常用近关系） */
     var rootPc = ((skel.root + trans) % 12 + 12) % 12;
     var isMinor = skel.mode === 'minor';
@@ -7608,7 +7608,7 @@
         }
       }
     }
-    var totalBars = 24;
+    var totalBars = 44;
     for (var bar = 0; bar < totalBars; bar++) {
       var tBar = bar * 4;
       var cs = chordMidis(bar);
@@ -7616,11 +7616,14 @@
       bassline.push({ t: tBar, midi: Math.max(28, cs[0] - 12), vel: 0.2 + rnd() * 0.06 });
       if (bar % 4 === 2) bassline.push({ t: tBar + 2, midi: Math.max(28, cs[1] - 12), vel: 0.14 + rnd() * 0.04 });
     }
-    /* 结构：A(0-3) A'(4-7) B(8-15) A''(16-19) 尾(20-23) */
+    /* 结构：A(0-7) A'(8-15) B(16-27) A''(28-35) 尾(36-43) */
     placeTheme(0, 4, false, 0, 1);
     placeTheme(4 * 4, 4, rnd() < 0.5, 0, 0.85);
-    placeTheme(16 * 4, 4, false, 12, 0.9);
-    for (var b2 = 8; b2 < 16; b2++) {
+    placeTheme(8 * 4, 4, rnd() < 0.5, 0, 0.9);
+    placeTheme(12 * 4, 4, false, 12, 0.85);
+    placeTheme(28 * 4, 4, false, 12, 0.9);
+    placeTheme(32 * 4, 4, false, 12, 0.8);
+    for (var b2 = 16; b2 < 28; b2++) {
       var cs2 = chordMidis(b2);
       for (var k = 0; k < 2; k++) {
         var tt = b2 * 4 + k * 2;
@@ -7630,8 +7633,8 @@
       for (var a2 = 0; a2 < 4; a2++) arp.push({ t: b2 * 4 + a2, midi: cs2[a2 % 3] + 12, vel: 0.07 + rnd() * 0.04 });
     }
     /* 尾句收束到主音 */
-    for (var e = 0; e < 4; e++) {
-      melody.push({ t: 20 * 4 + e * 4, midi: baseOct + 12, vel: 0.4 + rnd() * 0.08, dur: 1.2 });
+    for (var e = 0; e < 8; e++) {
+      melody.push({ t: 36 * 4 + e * 3, midi: baseOct + 12 - (e % 2 ? 12 : 0), vel: 0.4 + rnd() * 0.08, dur: 1.6 });
     }
     /* 数据兜底：主题音程可能很大，统一清洗 */
     function clean(arr, lo, hi) {
@@ -8010,9 +8013,9 @@
     if (!player.on || !p || !player.events) return;
     var now = Audio.now();
     if (player.bus && player.dur > 0) {
+      /* 循环接缝保持满音量；只在停止时由 stopSeq 做淡出 */
       var remain = (player.loopStart + player.dur) - now;
-      var target = remain < 2 ? Math.max(0.2, remain / 2) : 1;
-      try { player.bus.gain.setTargetAtTime(target, now, 0.12); } catch (e) {}
+      if (remain < 0.05) { try { player.bus.gain.setTargetAtTime(1, now, 0.05); } catch (e) {} }
     }
     var spb = 60 / p.bpm;
     var loopDur = p.bars * 4 * spb;
@@ -8354,15 +8357,15 @@
   }
   function startLiveSeq() {
     stopLiveSeq();
-    liveSeq.on = true;
     var sid = resolveStyleId();
     var pc = composePiece({ styleId: sid });
     state.genStyle = state.genStyle || 'auto';
     state.currentPiece = pc;
-    playPiece(pc);
+    playPiece(pc);                       /* 内部会 stopSeq，必须在之后再打开连续播放开关 */
+    liveSeq.on = true;
     var spb = 60 / (pc.bpm || 90);
-    var durSec = (pc.bars || 32) * 4 * spb;
-    var wait = Math.max(12000, Math.round((durSec - 5) * 1000));
+    var durSec = (pc.bars || 44) * 4 * spb;
+    var wait = Math.max(18000, Math.round((durSec - 4) * 1000));
     liveSeq.timer = setTimeout(function () { if (liveSeq.on) startLiveSeq(); }, wait);
   }
   function startSeq() {
