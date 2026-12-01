@@ -1526,7 +1526,7 @@
    * 音频引擎
    * ============================================================ */
   var Audio = (function () {
-    var ctx = null, master = null, comp = null, verbSend = null;
+    var ctx = null, master = null, comp = null, verbSend = null, shaper = null, outLp = null;
     var noiseBuf = null, playerBus = null, verbWet = null;
 
     function makeIR(dur, decay) {
@@ -1537,7 +1537,10 @@
         var d = buf.getChannelData(ch);
         for (var i = 0; i < len; i++) {
           var t = i / len;
-          d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, decay) * (i < 32 ? i / 32 : 1);
+          /* 稀疏早期反射 + 更饱满的尾巴：原来纯噪声 IR 被 WebAudio 归一化后几乎听不见 */
+          var tap = (i % Math.floor(rate * 0.013) === 0) ? 0.5 : 1;
+          var early = i < rate * 0.09 ? (0.7 + Math.random() * 0.8) : 1;
+          d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, decay) * (i < 32 ? i / 32 : 1) * tap * early;
         }
       }
       return buf;
@@ -1570,7 +1573,7 @@
         shelf.gain.value = -4.5;
         master.connect(shelf);
         shelf.connect(comp);
-        var shaper = ctx.createWaveShaper();
+        shaper = ctx.createWaveShaper();
         var curve = new Float32Array(2048);
         for (var ci = 0; ci < 2048; ci++) {
           var xv = (ci / 2047) * 2 - 1;
@@ -1578,19 +1581,20 @@
         }
         shaper.curve = curve;
         try { shaper.oversample = '4x'; } catch (e3) {}
-        var outLp = ctx.createBiquadFilter();
+        outLp = ctx.createBiquadFilter();
         outLp.type = 'lowpass'; outLp.frequency.value = 16000; outLp.Q.value = 0.5;
         comp.connect(shaper);
         shaper.connect(outLp);
         outLp.connect(ctx.destination);
 
         var conv = ctx.createConvolver();
+        conv.normalize = true;
         conv.buffer = makeIR(2.6, 2.6);
         var wet = ctx.createGain();
-        wet.gain.value = 0.5;
+        wet.gain.value = 0.6;
         verbWet = wet;
         verbSend = ctx.createGain();
-        verbSend.gain.value = 0.9;
+        verbSend.gain.value = 0.95;
         verbSend.connect(conv);
         conv.connect(wet);
         wet.connect(master);
@@ -1604,7 +1608,7 @@
     var voiceCount = 0;
     function outBus(wet, dest) {
       var g = ctx.createGain();
-      g.gain.value = voiceCount > 28 ? 0.55 : 1;
+      g.gain.value = voiceCount > 60 ? 0.8 : 1;
       voiceCount++;
       setTimeout(function () { voiceCount = Math.max(0, voiceCount - 1); }, 2600);
       var pan = null;
@@ -1614,17 +1618,28 @@
         g.connect(pan);
       }
       (pan || g).connect(dest || master);
-      var s = null;
+      var s = null, tails = [];
       if (wet > 0 && !dest) {
         s = ctx.createGain();
         s.gain.value = wet;
         g.connect(s);
         s.connect(verbSend);
+        /* 每个音符自带一套短反射（独立于公共混响）：滑音/连奏时每个键都有自己的空间尾音 */
+        var taps = [[0.061, 0.22], [0.113, 0.15], [0.189, 0.10], [0.271, 0.07]];
+        for (var ti = 0; ti < taps.length; ti++) {
+          var dl = ctx.createDelay(0.6);
+          dl.delayTime.value = taps[ti][0];
+          var dg = ctx.createGain();
+          dg.gain.value = taps[ti][1] * Math.min(2.2, wet);
+          g.connect(dl); dl.connect(dg); dg.connect(pan || master);
+          tails.push(dl, dg);
+        }
       }
       setTimeout(function () {
         try { g.disconnect(); } catch (e) {}
         if (pan) { try { pan.disconnect(); } catch (e) {} }
         if (s) { try { s.disconnect(); } catch (e) {} }
+        for (var tj = 0; tj < tails.length; tj++) { try { tails[tj].disconnect(); } catch (e) {} }
       }, 6000);
       return g;
     }
@@ -1852,7 +1867,7 @@
       src.start(t); src.stop(t + dur + 0.03);
       var list = sampleVoices[inst] || (sampleVoices[inst] = []);
       list.push({ src: src, end: t + dur });
-      while (list.length > 6) {
+      while (list.length > 48) {
         var oldV = list.shift();
         try { oldV.src.stop(); } catch (e) {}
       }
@@ -2488,7 +2503,7 @@
       note: note, kick: kick, hat: hat, bass: bass, pad: pad,
       getSamples: function (inst) { return sampleCache[inst] || null; },
       debug: function () { return { voices: voiceCount, verbWet: verbWet ? verbWet.gain.value : null, master: master ? master.gain.value : null }; },
-      nodes: function () { return { ctx: ctx, master: master, verbWet: verbWet, verbSend: verbSend, comp: comp }; },
+      nodes: function () { return { ctx: ctx, master: master, verbWet: verbWet, verbSend: verbSend, comp: comp, shaper: shaper, outLp: outLp }; },
       samples: function () { return Object.keys(sampleCache); },
       bankInfo: function () { var o = {}; Object.keys(SAMPLE_BANK).forEach(function (k) { o[k] = SAMPLE_BANK[k].zones.length; }); return o; }
     };
@@ -12447,7 +12462,7 @@
           it.classList.add('on');
           curEl = it;
           techRipple(e.clientX, e.clientY);
-          techPlay(m, 0.55, name, 0, true, 0.85);
+          techPlay(m, 0.42, name, 0, false, 0.7);
           var wasHolding = ptr.hold;
           ptr.idx = m;
           stopHold();
