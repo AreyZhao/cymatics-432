@@ -41,6 +41,10 @@
     -webkit-text-size-adjust:100%;text-size-adjust:100%;
   }
   #stage{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;display:block;touch-action:none;z-index:1;background:#000;}
+  /* 谱面点阵模式（Mode 2）：播放时是一张会动的乐谱 */
+  #matrix{position:fixed;inset:0;width:100%;height:100%;z-index:1;display:none;pointer-events:none;background:#04060a}
+  body.matrix-mode #matrix{display:block}
+  body.matrix-mode #stage,body.matrix-mode #vignette{opacity:0}
   #vignette{
     position:fixed;top:0;right:0;bottom:0;left:0;z-index:2;pointer-events:none;
     background:radial-gradient(ellipse 78% 68% at 50% 46%,rgba(0,0,0,0) 32%,rgba(0,0,0,.46) 100%);
@@ -663,6 +667,7 @@
 <body>
 
 <canvas id="stage"></canvas>
+<canvas id="matrix"></canvas>
 <div id="vignette"></div>
 
 <div id="hint">
@@ -954,6 +959,7 @@
       <li>🎵 <b>放首歌</b>：选手机里的 mp3，页面自己播放；声音会实时换算成 0–∞ 的频率，直接改变图形形状。</li>
       <li>✨ <b>天籁</b>：随机即兴；「▦ 工作台 → 🎲 换一首 / 🎨 生成风格」按选定风格生成新曲并存入曲库。5 种风格：🌌 极光·空灵 / 🌃 夜色·心动 / 🌈 霓虹·律动 / ⚡ 脉冲·震撼 / 🌀 潮生·律动。曲库不再内置任何预设曲目，只有你自己生成的作品（A4=432Hz）。</li>
       <li>🎤 <b>哼唱</b>：对着麦克风哼旋律（每个音要稳定约 0.2 秒），自动量化成五声音阶配乐；可在「🎛 设置 → 哼唱」里**直接回放**，满意再保存 MIDI。</li>
+      <li>🎼 <b>谱面点阵</b>：🎨 外观 → 点阵与形态里打开。播放/演奏时把曲子画成会动的乐谱（横轴时间、纵轴音高、色相=音级、亮度=力度），打开后音流画面暂时隐藏。</li>
       <li>🎻 <b>乐器分类</b>：键盘 / 弹拨 / 拉弦 / 木管 / 铜管 / 敲击六族；曲库可按分类筛选，音色面板也按族分组。换乐器后演奏法会自动跟着变（弦乐长弓连奏、木管长音呼吸、弹拨轮指扫弦、敲击颗粒双音、铜管号角强奏、键盘分解和弦），不绑定固定风格。</li>
       <li>🎹 <b>音色</b>：八音盒 / 电子琴 / 电钢琴 / 长笛 / 钟琴 / 手碟 / 马林巴 / 单簧管 / 电古筝 / 电琵琶 / 编钟 / 小提琴 / 竖琴 / 短笛 / 合成器。每首曲的乐器数按梯次出现：3 件合奏最常见，其次 4 件、5 件，再少一点是二重奏，独奏最少。</li>
       <li>🎛 <b>设置面板</b>：点右下角 🎨 打开三级菜单——音源 / 音色 / 外观 / 创作（含哼唱、录音、曲库）。</li>
@@ -7894,6 +7900,157 @@
     if (autoBtn) { autoBtn.textContent = '✨ 天籁'; autoBtn.classList.remove('on'); }
     hideNowTitle();
   }
+  /* ================= 谱面点阵模式：把曲子画成会动的点阵 ================= */
+  var Matrix = (function () {
+    var cv = document.getElementById('matrix');
+    if (!cv) return { isOn: function () { return false; }, toggle: function () { return false; } };
+    var g2 = cv.getContext('2d');
+    var on = false;
+    try { on = localStorage.getItem('cz_matrix_mode') === '1'; } catch (e) {}
+    var dpr = 1, lastT2 = 0;
+    var recent = [];
+    var baseNotes = window.__czNotes;
+    window.__czNotes = function (midi, vel, delay) {
+      if (baseNotes) { try { baseNotes(midi, vel, delay); } catch (e) {} }
+      recent.push({ midi: midi, vel: vel || 0.6, t: performance.now() / 1000 + Math.min(0.35, delay || 0) });
+      if (recent.length > 240) recent.shift();
+    };
+    function resize() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = Math.round(window.innerWidth * dpr);
+      cv.height = Math.round(window.innerHeight * dpr);
+    }
+    function hsl(h, s, l, a) { return 'hsla(' + Math.round((((h % 1) + 1) % 1) * 360) + ',' + Math.round(s * 100) + '%,' + Math.round(l * 100) + '%,' + a + ')'; }
+    function hueOf(midi) { return ((((midi % 12) + 12) % 12) / 12 + 0.02) % 1; }
+    function draw() {
+      requestAnimationFrame(draw);
+      if (!on) return;
+      var now = performance.now() / 1000;
+      lastT2 = now;
+      var W = window.innerWidth, H = window.innerHeight;
+      g2.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g2.clearRect(0, 0, W, H);
+      var bg = g2.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, 'rgba(5,8,13,.98)');
+      bg.addColorStop(1, 'rgba(2,4,7,1)');
+      g2.fillStyle = bg;
+      g2.fillRect(0, 0, W, H);
+      var padX = Math.max(18, W * 0.05), padY = Math.max(34, H * 0.09);
+      var iw = W - padX * 2, ih = H - padY * 2;
+      if (!player.on || !player.piece) {
+        var step = Math.max(14, Math.round(W / 26));
+        for (var gx2 = padX; gx2 <= W - padX; gx2 += step) {
+          for (var gy2 = padY; gy2 <= H - padY; gy2 += step) {
+            var nx = (gx2 - padX) / iw, ny = (gy2 - padY) / ih;
+            var hh = (nx * 0.6 + ny * 0.25 + now * 0.02) % 1;
+            var a0 = 0.09 + 0.08 * (0.5 + 0.5 * Math.sin(now * 0.9 + nx * 6.2 + ny * 4.1));
+            g2.fillStyle = hsl(hh, 0.55, 0.62, a0);
+            g2.beginPath(); g2.arc(gx2, gy2, 1.6, 0, 6.2832); g2.fill();
+          }
+        }
+        for (var k = 0; k < recent.length; k++) {
+          var rr = recent[k], age = now - rr.t;
+          if (age < 0 || age > 2.6) continue;
+          var a2 = Math.max(0, 1 - age / 2.6);
+          var X3 = W - padX - (age / 2.6) * iw;
+          var Y3 = H - padY - (Math.max(36, Math.min(96, rr.midi)) - 36) / 60 * ih;
+          g2.fillStyle = hsl(hueOf(rr.midi), 0.85, 0.66, a2 * 0.9);
+          g2.beginPath(); g2.arc(X3, Y3, 2 + rr.vel * 4.5, 0, 6.2832); g2.fill();
+        }
+        return;
+      }
+      var pb = player.piece;
+      var spb = 60 / (pb.bpm || 90);
+      var beatNow = (Audio.now() - player.loopStart) / spb;
+      var xSpan = 12, lead = 3;
+      function xOf(beat) { return padX + ((beat - (beatNow - lead)) / xSpan) * iw; }
+      function yOf(midi) { return H - padY - (Math.max(36, Math.min(96, midi)) - 36) / 60 * ih; }
+      /* 拍线 + 八度横线 */
+      g2.lineWidth = 1;
+      for (var b = Math.floor(beatNow - lead); b <= beatNow - lead + xSpan; b++) {
+        var X4 = xOf(b);
+        g2.strokeStyle = (b % 4 === 0) ? 'rgba(120,200,220,.16)' : 'rgba(90,150,170,.07)';
+        g2.beginPath(); g2.moveTo(X4, padY); g2.lineTo(X4, H - padY); g2.stroke();
+      }
+      for (var oc = 3; oc <= 7; oc++) {
+        var Yo = yOf(oc * 12);
+        g2.strokeStyle = 'rgba(90,150,170,.10)';
+        g2.beginPath(); g2.moveTo(padX, Yo); g2.lineTo(W - padX, Yo); g2.stroke();
+        g2.fillStyle = 'rgba(140,200,215,.35)';
+        g2.font = '10px ui-monospace, monospace';
+        g2.fillText('C' + oc, padX + 2, Yo - 3);
+      }
+      var evs = player.events || [];
+      /* 当前和弦的平均色相 -> 背景柔光，避免画面只有孤立小点 */
+      var hueSum = 0, hueN = 0;
+      for (var q = 0; q < evs.length; q++) {
+        var qe = evs[q];
+        if (qe.kind !== 'melody') continue;
+        if (Math.abs(qe.t - beatNow) < 2.5) { hueSum += (qe.midi % 12 + 12) % 12 / 12; hueN++; }
+      }
+      if (hueN) {
+        var hAvg = (hueSum / hueN + 0.02) % 1;
+        var halo = g2.createRadialGradient(xOf(beatNow), H * 0.45, 10, xOf(beatNow), H * 0.45, Math.max(W, H) * 0.7);
+        halo.addColorStop(0, hsl(hAvg, 0.7, 0.5, 0.12));
+        halo.addColorStop(1, hsl(hAvg, 0.7, 0.5, 0));
+        g2.fillStyle = halo;
+        g2.fillRect(0, 0, W, H);
+      }
+      for (var i = 0; i < evs.length; i++) {
+        var ev = evs[i];
+        if (ev.kind === 'kick' || ev.kind === 'hat') continue;
+        var db = ev.t - (beatNow - lead);
+        if (db < -0.35 || db > xSpan) continue;
+        var X5 = xOf(ev.t), Y5 = yOf(ev.midi);
+        var past = ev.t < beatNow;
+        var alpha = past ? Math.max(0.06, 0.55 - (beatNow - ev.t) * 0.07) : 0.68;
+        var rad = 2.4 + (ev.vel || 0.5) * 5.2;
+        var cc3 = hsl(hueOf(ev.midi), 0.9, past ? 0.55 : 0.7, alpha);
+        /* 竖线尾巴：像钢琴卷帘 */
+        g2.strokeStyle = hsl(hueOf(ev.midi), 0.85, 0.6, alpha * 0.22);
+        g2.lineWidth = 1;
+        g2.beginPath(); g2.moveTo(X5, Y5); g2.lineTo(X5, H - padY); g2.stroke();
+        /* 发光点 */
+        g2.shadowColor = cc3;
+        g2.shadowBlur = past ? 6 : 14;
+        g2.fillStyle = cc3;
+        g2.beginPath(); g2.arc(X5, Y5, rad, 0, 6.2832); g2.fill();
+        g2.shadowBlur = 0;
+        if (!past && ev.kind === 'melody') {
+          g2.strokeStyle = hsl(hueOf(ev.midi), 0.9, 0.8, alpha * 0.5);
+          g2.lineWidth = 1;
+          g2.beginPath(); g2.arc(X5, Y5, rad + 3, 0, 6.2832); g2.stroke();
+        }
+      }
+      var phx = xOf(beatNow);
+      g2.fillStyle = 'rgba(140,245,255,.85)';
+      g2.fillRect(phx - 1, padY, 2, ih);
+      var fade = g2.createLinearGradient(0, 0, W, 0);
+      fade.addColorStop(0, 'rgba(4,6,10,.85)');
+      fade.addColorStop(0.18, 'rgba(4,6,10,0)');
+      fade.addColorStop(1, 'rgba(4,6,10,0)');
+      g2.fillStyle = fade;
+      g2.fillRect(0, padY, W, ih);
+    }
+    function apply() {
+      document.body.classList.toggle('matrix-mode', on);
+      if (on) resize();
+    }
+    window.addEventListener('resize', function () { if (on) resize(); });
+    requestAnimationFrame(draw);
+    apply();
+    return {
+      isOn: function () { return on; },
+      toggle: function (v) {
+        on = (v == null) ? !on : !!v;
+        try { localStorage.setItem('cz_matrix_mode', on ? '1' : '0'); } catch (e) {}
+        apply();
+        return on;
+      }
+    };
+  })();
+  window.__czMatrix = Matrix;
+
   /* ===== 曲名：按风格主题自由组合生成，不再用固定词表 ===== */
   var NAME_WORDS = {
     aurora: {
@@ -10504,6 +10661,16 @@
         renderSheet();
       });
       body.appendChild(rowP);
+      var rowM = document.createElement('div');
+      rowM.className = 'sheet-sub';
+      mkSub(rowM, (window.__czMatrix && window.__czMatrix.isOn()) ? '谱面点阵：开' : '谱面点阵：关',
+        (window.__czMatrix && window.__czMatrix.isOn()) ? 'on' : '', function () {
+          var v = false;
+          try { v = window.__czMatrix.toggle(); } catch (e) {}
+          toast(v ? '谱面点阵：播放时是一张会动的乐谱' : '回到音流画面', 2200);
+          renderSheet();
+        });
+      body.appendChild(rowM);
       var rowS = document.createElement('div');
       rowS.className = 'sheet-sub';
       [0, 3, 4, 5, 6, 8, 12].forEach(function (n) {
@@ -11561,11 +11728,13 @@
     lastT = now;
     if (dt > 0) adaptQuality(dt);
     dbgFrames++;
-    tick(dt);
+    if (window.__czMatrix && window.__czMatrix.isOn()) { state.time += dt; }
+    else tick(dt);
   }
 
   canvas.addEventListener('webglcontextlost', function (e) {
     e.preventDefault();
+    if (window.__czMatrix && window.__czMatrix.isOn()) return;   /* 点阵模式下不需要这条提示 */
     toast('图形上下文丢失，请刷新页面', 6000);
   });
 
