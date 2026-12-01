@@ -1880,7 +1880,7 @@
       var INST_OCT = { flute: 12, piccolo: 12 };
       if (INST_OCT[inst]) f = f * Math.pow(2, INST_OCT[inst] / 12);
       var WET_BY_INST = { flute: 0.55, clarinet: 0.5, ep: 0.45, handpan: 0.5, bell: 0.45, marimba: 0.42, guzheng: 0.5, pipa: 0.45, bianzhong: 0.55, violin: 0.5, harp: 0.45, piccolo: 0.5, sax: 0.5, trumpet: 0.45, guitar: 0.4, bass: 0.28, recorder: 0.55, panflute: 0.6 };
-      var wet = (inst in WET_BY_INST) ? WET_BY_INST[inst] : 0.34;
+      var wet = (opts.wet != null) ? opts.wet : ((inst in WET_BY_INST) ? WET_BY_INST[inst] : 0.34);
       var out = outBus(wet, opts.bus);
       var INST_TRIM = { musicbox: 0.95, piano: 0.9, ep: 1.2, flute: 0.8, bell: 0.8, handpan: 0.8, synth: 1.2, marimba: 0.6, clarinet: 1.2, guzheng: 0.45, pipa: 1.3, bianzhong: 0.9, violin: 0.91, harp: 0.85, piccolo: 0.92, sax: 0.8, trumpet: 0.85, guitar: 0.82, bass: 0.95, recorder: 0.9, panflute: 0.86 };
       out.gain.value = INST_TRIM[inst] || 1;
@@ -9897,7 +9897,7 @@
     opts = opts || {};
     if (typeof Game !== 'undefined') Game.keyPress(midi);
     setFreq(midiToFreq(midi));
-    Audio.note(midi, { vel: vel == null ? 0.95 : vel, when: 0, cents: opts.cents, inst: opts.inst, short: opts.short });
+    Audio.note(midi, { vel: vel == null ? 0.95 : vel, when: 0, cents: opts.cents, inst: opts.inst, short: opts.short, wet: opts.wet });
     state.beatEnv = Math.min(1.6, state.beatEnv + 0.5);
     state.wave = 0;
     state.waveAmp = Math.min(1.3, state.waveAmp + 0.7);
@@ -12279,8 +12279,8 @@
       return h;
     }
 
-    function techPlay(midi, vel, name, cents, short) {
-      pressKey(midi, Math.max(0.15, Math.min(0.98, vel)), { cents: cents, inst: state.instrument, short: short });
+    function techPlay(midi, vel, name, cents, short, wet) {
+      pressKey(midi, Math.max(0.15, Math.min(0.98, vel)), { cents: cents, inst: state.instrument, short: short, wet: wet });
       if (el.note) el.note.textContent = name ? name : '';   /* 不再飘出音高文字 */
       var layer = el.surface.querySelector('.tech-layer');
       if (layer) {
@@ -12359,7 +12359,7 @@
         var myGen = gen;
         var id = setInterval(function () {
           if (myGen !== gen || !ptr) { try { clearInterval(id); } catch (e) {} return; }
-          techPlay(midi, 0.32, name, fam === 'winds' ? (Math.random() < 0.5 ? 12 : -12) : 0, true);
+          techPlay(midi, 0.32, name, fam === 'winds' ? (Math.random() < 0.5 ? 12 : -12) : 0, true, 0.7);
         }, step);
         techTimers.push(id);
       }
@@ -12373,14 +12373,14 @@
       }
       function bend(it, dir) {
         var midi = midiOf(it); if (midi == null) return;
-        techPlay(midi, 0.55, fam === 'winds' ? '滑音' : '推拉', 0, true);
-        later(function () { techPlay(midi + dir, 0.44, fam === 'winds' ? '滑音' : '推拉', dir * 16, true); }, 70);
+        techPlay(midi, 0.55, fam === 'winds' ? '滑音' : '推拉', 0, true, 0.8);
+        later(function () { techPlay(midi + dir, 0.44, fam === 'winds' ? '滑音' : '推拉', dir * 16, true, 0.8); }, 70);
       }
       function vibrato(it) {
         var midi = midiOf(it); if (midi == null) return;
-        techPlay(midi, 0.46, fam === 'winds' ? '颤音' : '揉弦', 16, true);
-        later(function () { techPlay(midi, 0.4, fam === 'winds' ? '颤音' : '揉弦', -18, true); }, 90);
-        later(function () { techPlay(midi, 0.36, fam === 'winds' ? '颤音' : '揉弦', 12, true); }, 180);
+        techPlay(midi, 0.46, fam === 'winds' ? '颤音' : '揉弦', 16, true, 0.75);
+        later(function () { techPlay(midi, 0.4, fam === 'winds' ? '颤音' : '揉弦', -18, true, 0.75); }, 90);
+        later(function () { techPlay(midi, 0.36, fam === 'winds' ? '颤音' : '揉弦', 12, true, 0.75); }, 180);
       }
       layer.addEventListener('pointerdown', function (e) {
         e.preventDefault();
@@ -12425,7 +12425,7 @@
           it.classList.add('on');
           curEl = it;
           techRipple(e.clientX, e.clientY);
-          techPlay(m, 0.55, name, 0, true);
+          techPlay(m, 0.55, name, 0, true, 0.85);
           var wasHolding = ptr.hold;
           ptr.idx = m;
           stopHold();
