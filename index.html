@@ -1829,7 +1829,7 @@
 
     var sampleVoices = {};
     var SUSTAIN_SAMPLE = { flute: 1, clarinet: 1, violin: 1, panflute: 1, piccolo: 1, recorder: 1, sax: 1, trumpet: 1 };
-    function playSample(inst, c, f, t, vel, out, short, holdDur) {
+    function playSample(inst, c, f, t, vel, out, short, holdDur, glideToF, glideDur, vibDepth, vibRate) {
       var cache = sampleCache[inst];
       if (!cache || !cache.length) return false;
       var sm = pickZone(cache, f);
@@ -1840,6 +1840,24 @@
       if (!(rate > 0.25)) rate = 0.25;
       if (rate > 4) rate = 4;
       src.playbackRate.value = rate;
+      /* 连续滑音：一个音本身把播放速率平滑推到目标音高（真滑音，不是阶梯） */
+      if (glideToF && glideToF > 0) {
+        var r2 = Math.max(0.25, Math.min(4, glideToF / sm.hz));
+        var gt = Math.max(0.05, glideDur || 0.14);
+        src.playbackRate.setValueAtTime(rate, t);
+        src.playbackRate.linearRampToValueAtTime(r2, t + gt);
+      }
+      /* 揉弦：给这一个音加音高 LFO */
+      var vibNodes = null;
+      if (vibDepth && vibRate) {
+        var vibOsc = c.createOscillator(), vibG = c.createGain();
+        vibOsc.type = 'sine';
+        vibOsc.frequency.value = vibRate;
+        vibG.gain.value = rate * (Math.pow(2, vibDepth / 1200) - 1);
+        vibOsc.connect(vibG); vibG.connect(src.playbackRate);
+        vibOsc.start(t); vibOsc.stop(t + 4);
+        vibNodes = [vibOsc, vibG];
+      }
       var g = c.createGain();
       if (!isFinite(vel)) vel = 0.8;
       var v = Math.max(0.2, Math.min(1, vel));
@@ -1873,7 +1891,8 @@
       }
       setTimeout(function () {
         for (var i = list.length - 1; i >= 0; i--) if (list[i].src === src) list.splice(i, 1);
-      }, (t - c.currentTime + dur + 0.2) * 1000);
+        if (vibNodes) { try { vibNodes[0].disconnect(); vibNodes[1].disconnect(); } catch (e) {} }
+      }, (t - c.currentTime + dur + 4.2) * 1000);
       return true;
     }
 
@@ -1909,13 +1928,13 @@
       var sKey = SAMPLE_ALIAS[inst] || inst;
       var holdDur = opts.dur ? Math.min(8.0, Math.max(0, opts.dur)) : 0;
       var CHINESE_SYNTH = { pipa: 1, guzheng: 1 };
-      if (CHINESE_SYNTH[inst] && state.chineseTone && PLUCK_VOICE[inst]) {
+      if (CHINESE_SYNTH[inst] && state.chineseTone && PLUCK_VOICE[inst] && !opts.glideTo && !opts.vibDepth) {
         pluckVoice(c, inst, f, t, vel, out, R);
         return;
       }
       if (SAMPLE_BANK[sKey]) {
         loadSample(sKey, c);
-        if (playSample(sKey, c, f, t, vel, out, opts.short, holdDur)) {
+        if (playSample(sKey, c, f, t, vel, out, opts.short, holdDur, opts.glideTo ? midiToFreq(opts.glideTo) : 0, opts.glideDur, opts.vibDepth, opts.vibRate)) {
           if (holdDur > 0.45 && SUSTAIN_SAMPLE[sKey]) sustainVoice(c, inst, f, t, vel, out, holdDur, R);
           return;
         }
@@ -2549,6 +2568,7 @@
     brass:  { name: '号角强奏', legato: 0.95, wave: 0.90, grace: 0.05, denom: 0.7, dyad: 0.20, trem: 0.2 }
   };
   function idiomOf(inst) { return INST_IDIOM[instCat(inst)] || INST_IDIOM.keys; }
+  function hhash(a, b) { var x = (a * 2654435761 + b * 40503) >>> 0; x ^= x >>> 13; x = (x * 1274126177) >>> 0; return ((x >>> 8) % 1000) / 1000; }
   /* 按乐器习性改写旋律：连奏/呼吸/装饰音/双音/颗粒感 */
   function idiomShape(piece, instId, rnd) {
     var fam = instCat(instId), im = INST_IDIOM[fam] || INST_IDIOM.keys;
@@ -2573,6 +2593,28 @@
         out.push({ t: n.t + 0.07, midi: n.midi + (rnd() < 0.5 ? 2 : -1), vel: n.vel * 0.42 });
       }
       if (rnd() < im.dyad) out.push({ t: n.t, midi: n.midi - (rnd() < 0.5 ? 7 : 12), vel: n.vel * 0.55 });
+    }
+    /* 弹拨类：把琵琶/古筝的技法写进音符事件里（轮指、推拉、揉弦、扫弦） */
+    if (fam === 'pluck') {
+      out.sort(function (a, b) { return a.t - b.t; });
+      var phr = 0;
+      for (var pi2 = 0; pi2 < out.length; pi2++) {
+        var nn = out[pi2], nx = out[pi2 + 1];
+        var gapPrev = pi2 > 0 ? nn.t - out[pi2 - 1].t : 9;
+        if (gapPrev > 1.2) phr++;
+        var beatPos = nn.t % 1;
+        if (hhash(pi2, phr) < 0.05 && !nn.tech) {
+          nn.tech = 'vib';                       /* 揉弦 */
+        } else if (gapPrev > 1.6 && hhash(pi2, phr + 3) < 0.4) {
+          nn.tech = 'roll';                      /* 轮指：只在长音处滚 */
+        } else if (nx && Math.abs(nx.midi - nn.midi) >= 2 && hhash(pi2, phr + 7) < 0.08) {
+          nn.tech = 'bend'; nn.to = nx.midi;     /* 推拉/滑音 */
+        }
+        /* 句头扫弦：加一根低音错开 12ms，形成"扫"的颗粒 */
+        if (gapPrev > 1.4 && hhash(pi2, phr + 11) < 0.5) {
+          out.push({ t: nn.t + 0.012, midi: nn.midi - 7, vel: nn.vel * 0.55, tech: 'strum' });
+        }
+      }
     }
     piece.melody = out;
     piece.legato = Math.max(0, Math.min(1.6, (piece.legato || 0) * im.legato));
@@ -7265,7 +7307,7 @@
 
   function buildSeqEvents(p) {
     var ev = [];
-    (p.melody || []).forEach(function (n) { ev.push({ t: n.t, kind: 'melody', midi: n.midi, vel: n.vel, cents: n.cents, dur: n.dur }); });
+    (p.melody || []).forEach(function (n) { ev.push({ t: n.t, kind: 'melody', midi: n.midi, vel: n.vel, cents: n.cents, dur: n.dur, tech: n.tech, to: n.to }); });
     (p.sparkles || []).forEach(function (sp) { ev.push({ t: sp.t, kind: 'sparkle', midi: sp.midi, vel: sp.vel }); });
     (p.chords || []).forEach(function (ch) { ev.push({ t: ch.t, kind: 'pad', midis: ch.midis, vel: ch.vel }); });
     (p.bassline || []).forEach(function (b) { ev.push({ t: b.t, kind: 'bass', midi: b.midi, vel: b.vel }); });
@@ -7287,6 +7329,27 @@
     schedCount++;
     var liveInst = state.instOverride || p.instrument;
     if (ev.kind === 'melody') {
+      var mw = p.wet == null ? 0.45 : p.wet;
+      if (ev.tech === 'roll') {
+        /* 轮指：一个长音里滚 5 下，力度五声循环 */
+        var rn = 5, rstep = 0.075;
+        for (var ri = 0; ri < rn; ri++) {
+          Audio.note(ev.midi, { when: when + ri * rstep, vel: ev.vel * (ri === 0 ? 1 : (ri % 2 ? 0.55 : 0.42)), wet: mw + 0.1, inst: liveInst, bus: bus, short: true });
+        }
+        return;
+      }
+      if (ev.tech === 'bend' && ev.to != null) {
+        Audio.note(ev.midi, { when: when, vel: ev.vel, wet: mw + 0.1, inst: liveInst, bus: bus, cents: ev.cents, glideTo: ev.to, glideDur: 0.16 });
+        return;
+      }
+      if (ev.tech === 'vib') {
+        Audio.note(ev.midi, { when: when, vel: ev.vel, wet: mw + 0.08, inst: liveInst, bus: bus, cents: ev.cents, vibDepth: 22, vibRate: 6, dur: Math.max(0.4, ev.dur || 0.6) });
+        return;
+      }
+      if (ev.tech === 'strum') {
+        Audio.note(ev.midi, { when: when + 0.012, vel: ev.vel, wet: mw + 0.12, inst: liveInst, bus: bus, short: true });
+        return;
+      }
       Audio.note(ev.midi, { when: when, vel: ev.vel, wet: p.wet == null ? 0.45 : p.wet, inst: liveInst, bus: bus, cents: ev.cents, dur: ev.dur });
       if (p.legato && p.doubleInst && p.mode !== 'solo') {
         Audio.note(ev.midi, { when: when + 0.008, vel: ev.vel * 0.26, wet: 0.7, inst: p.doubleInst, bus: bus, dur: (ev.dur || 0.5) * 1.08, cents: ev.cents });
@@ -9920,7 +9983,7 @@
     opts = opts || {};
     if (typeof Game !== 'undefined') Game.keyPress(midi);
     setFreq(midiToFreq(midi));
-    Audio.note(midi, { vel: vel == null ? 0.95 : vel, when: 0, cents: opts.cents, inst: opts.inst, short: opts.short, wet: opts.wet });
+    Audio.note(midi, { vel: vel == null ? 0.95 : vel, when: 0, cents: opts.cents, inst: opts.inst, short: opts.short, wet: opts.wet, glideTo: opts.glideTo, glideDur: opts.glideDur, vibDepth: opts.vibDepth, vibRate: opts.vibRate });
     state.beatEnv = Math.min(1.6, state.beatEnv + 0.5);
     state.wave = 0;
     state.waveAmp = Math.min(1.3, state.waveAmp + 0.7);
@@ -12394,9 +12457,13 @@
         var name = fam === 'strings' ? (prof.roll || '轮指') : (fam === 'winds' ? '长音' : '滚奏');
         var step = Math.max(85, fam === 'struck' ? 100 : 72);
         var myGen = gen;
+        var rollN = 0;
         var id = setInterval(function () {
           if (myGen !== gen || !ptr) { try { clearInterval(id); } catch (e) {} return; }
-          techPlay(midi, 0.32, name, fam === 'winds' ? (Math.random() < 0.5 ? 12 : -12) : 0, true, 0.7);
+          rollN++;
+          /* 轮指五指的轻重循环：每 5 下重音，中间微抖，听起来才像"轮" */
+          var acc = (rollN % 5 === 1) ? 0.46 : (0.24 + (rollN % 3) * 0.05);
+          techPlay(midi, acc, name, fam === 'winds' ? (Math.random() < 0.5 ? 12 : -12) : 0, true, 0.7);
         }, step);
         techTimers.push(id);
       }
@@ -12410,14 +12477,23 @@
       }
       function bend(it, dir) {
         var midi = midiOf(it); if (midi == null) return;
-        techPlay(midi, 0.55, fam === 'winds' ? '滑音' : '推拉', 0, true, 0.8);
-        later(function () { techPlay(midi + dir, 0.44, fam === 'winds' ? '滑音' : '推拉', dir * 16, true, 0.8); }, 70);
+        if (fam === 'strings' || fam === 'winds') {
+          /* 推拉/滑音：一个音上把音高连续推到目标，而不是两个断开的音 */
+          pressKey(midi, 0.5, { inst: state.instrument, glideTo: midi + dir * 2, glideDur: 0.2, wet: 0.6 });
+        } else {
+          techPlay(midi, 0.55, '揉', 0, true, 0.8);
+          later(function () { techPlay(midi + dir, 0.44, fam === 'winds' ? '滑音' : '推拉', dir * 16, true, 0.8); }, 70);
+        }
       }
       function vibrato(it) {
         var midi = midiOf(it); if (midi == null) return;
-        techPlay(midi, 0.46, fam === 'winds' ? '颤音' : '揉弦', 16, true, 0.75);
-        later(function () { techPlay(midi, 0.4, fam === 'winds' ? '颤音' : '揉弦', -18, true, 0.75); }, 90);
-        later(function () { techPlay(midi, 0.36, fam === 'winds' ? '颤音' : '揉弦', 12, true, 0.75); }, 180);
+        if (fam === 'strings' || fam === 'winds') {
+          /* 揉弦/颤音：一个音上叠音高 LFO，滑音时也不会断 */
+          pressKey(midi, 0.48, { inst: state.instrument, vibDepth: fam === 'winds' ? 18 : 28, vibRate: fam === 'winds' ? 5.5 : 6.5, wet: 0.6 });
+        } else {
+          techPlay(midi, 0.46, '揉', 0, true, 0.75);
+          later(function () { techPlay(midi, 0.4, '揉', -18, true, 0.75); }, 90);
+        }
       }
       layer.addEventListener('pointerdown', function (e) {
         e.preventDefault();
@@ -12462,7 +12538,12 @@
           it.classList.add('on');
           curEl = it;
           techRipple(e.clientX, e.clientY);
-          techPlay(m, 0.42, name, 0, false, 0.7);
+          if (fam === 'strings' && ptr.idx != null && Math.abs(m - ptr.idx) <= 14) {
+            /* 琵琶/古筝/吉他等：上一格到这一格之间做一个连续滑音 */
+            pressKey(ptr.idx, 0.5, { inst: state.instrument, glideTo: m, glideDur: 0.11, wet: 0.6 });
+          } else {
+            techPlay(m, 0.42, name, 0, false, 0.7);
+          }
           var wasHolding = ptr.hold;
           ptr.idx = m;
           stopHold();
