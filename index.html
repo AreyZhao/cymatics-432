@@ -7525,6 +7525,137 @@
     if (pc.sparkles && pc.sparkles.length > 240) pc.sparkles = pc.sparkles.filter(function (n, i) { return i % 2 === 0; });
     return pc;
   }
+
+  /* ================= 无模板生成：不用风格节奏型/和声模板/固定曲式 =================
+     整首由真实动机（决定旋律走向）随机拼接+变形而成；和声、低音、点缀都从旋律本身推出来。 */
+  function composeFreePiece(opts) {
+    opts = opts || {};
+    var seed = (opts.seed == null ? Math.floor(Math.random() * 4294967295) : opts.seed) >>> 0;
+    var rnd = (function (a) {
+      return function () {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        var t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    })(seed);
+    var style = null;
+    try { style = styleById(opts.styleId || 'aurora'); } catch (e) {}   /* 只用来显示名字，不参与生成 */
+    var bpm = 74 + Math.floor(rnd() * 84);                  /* 74-157 完全随机 */
+    var SCALE_NAMES = ['penta', 'major', 'minorPenta', 'dorian', 'minor', 'lydian', 'mixolydian'];
+    var scaleName = SCALE_NAMES[Math.floor(rnd() * SCALE_NAMES.length)];
+    var scale = SCALES[scaleName] || SCALES.penta;
+    var sl = scale.length;
+    var root = 36 + Math.floor(rnd() * 13);                 /* C2..C3 一带 */
+    var ALL_INST = ['piano', 'flute', 'harp', 'ep', 'musicbox', 'clarinet', 'guzheng', 'pipa', 'marimba', 'violin', 'bell', 'panflute', 'handpan', 'synth', 'recorder', 'piccolo', 'cellos'];
+    var lead = ALL_INST[Math.floor(rnd() * ALL_INST.length)];
+    var comp = ALL_INST[Math.floor(rnd() * ALL_INST.length)];
+    var inst2 = null;
+    var mode = rnd() < 0.55 ? 'solo' : 'duo';
+    if (mode === 'duo') inst2 = ALL_INST[Math.floor(rnd() * ALL_INST.length)];
+
+    var ALL_KEYS = Object.keys(MOTIFS);
+    var melody = [], chords = [], bassline = [], arp = [], counter = [], sparkles = [], drums = [];
+    var beat = 0, motifUse = [];
+    var totalBeats = 96 + Math.floor(rnd() * 48);            /* 24-36 小节 */
+    var deg = Math.floor(rnd() * sl);
+
+    function pickMotif() {
+      var k = ALL_KEYS[Math.floor(rnd() * ALL_KEYS.length)];
+      if (motifUse.length < 10 && motifUse.indexOf(k) >= 0) return pickMotif();
+      motifUse.push(k);
+      return { key: k, ev: MOTIFS[k] || MOTIFS.arch };
+    }
+    function midiOf(d) { return root + 12 + scale[((d % sl) + sl) % sl] + 12 * Math.floor(d / sl); }
+
+    while (beat < totalBeats) {
+      /* 段落长度随机 4~10 拍；偶尔留白 */
+      var secLen = 4 + Math.floor(rnd() * 7);
+      if (rnd() < 0.10) { beat += secLen; continue; }
+      var m = pickMotif();
+      var ev = m.ev.slice();
+      var isIntro = beat < 8;
+      var isOutro = beat > totalBeats - 10;
+      /* 变形：移调 / 倒影 / 逆序 / 变奏(拉长缩短) / 截取 */
+      var shift = Math.floor(rnd() * 5) - 2;
+      var invert = rnd() < 0.22;
+      var rev = rnd() < 0.12;
+      var stretchF = [0.75, 1, 1, 1.25, 1.5][Math.floor(rnd() * 5)];
+      var cut = rnd() < 0.28 ? 2 + Math.floor(rnd() * 3) : 0;
+      if (rev) ev = ev.slice().reverse();
+      if (cut && ev.length > cut + 2) ev = ev.slice(cut);
+      var basePos = ev.length ? ev[0][0] : 0;
+      var curBeat = beat, curDeg;
+      if (rnd() < 0.55) curDeg = deg; else curDeg = Math.floor(rnd() * sl);
+      var accented = false;
+      for (var i = 0; i < ev.length; i++) {
+        var pos = (ev[i][0] - basePos) * stretchF;
+        if (pos < 0) pos = 0;
+        var d = ev[i][1] * (invert ? -1 : 1) + shift;
+        curDeg = Math.max(-5, Math.min(sl * 2 + 3, curDeg + d));
+        var tNote = curBeat + pos;
+        if (tNote >= totalBeats) break;
+        var midi = midiOf(curDeg);
+        if (isOutro && rnd() < 0.3) midi -= 12;
+        var vel = (isIntro ? 0.34 : 0.6) + rnd() * 0.12;
+        if (!accented && pos === 0) { vel += 0.12; accented = true; }
+        melody.push({ t: +tNote.toFixed(3), midi: midi, vel: Math.min(1, vel), dur: 0.4 + rnd() * 0.6 });
+        /* 长音处补一个和声音（从旋律自己推出来，不靠模板） */
+        if (rnd() < 0.12 && !isIntro) sparkles.push({ t: +(tNote + 0.05).toFixed(3), midi: midi + 12, vel: 0.10 + rnd() * 0.06 });
+      }
+      /* 和声：每 4 拍一个，从这一段的旋律音推根音，避免固定进行 */
+      for (var cb = curBeat; cb < Math.min(beat + secLen, totalBeats); cb += 4) {
+        var melNote = null;
+        for (var mi = 0; mi < melody.length; mi++) if (Math.abs(melody[mi].t - cb) < 2.2) { melNote = melody[mi]; break; }
+        var pcDeg = melNote ? (Math.floor((melNote.midi - root - 12) / 12) * sl + sl) % sl : curDeg;
+        var cRoot = root + scale[((pcDeg % sl) + sl) % sl];
+        var third = scale[(((pcDeg + 2) % sl) + sl) % sl] - scale[pcDeg % sl];
+        var fifth = scale[(((pcDeg + 4) % sl) + sl) % sl] - scale[pcDeg % sl];
+        if (isIntro || rnd() < 0.35) {
+          chords.push({ t: +cb.toFixed(3), midis: [cRoot + 12, cRoot + 12 + third, cRoot + 12 + fifth], vel: 0.22 + rnd() * 0.1 });
+        }
+        if (rnd() < 0.55) bassline.push({ t: +cb.toFixed(3), midi: cRoot - 12 + (rnd() < 0.2 ? 7 : 0), vel: 0.2 + rnd() * 0.08 });
+      }
+      /* 点缀层：只在某些段落出现，很轻 */
+      if (mode === 'duo' && rnd() < 0.22) {
+        for (var ai = 0; ai < 3; ai++) {
+          arp.push({ t: +(curBeat + ai * 1.5).toFixed(3), midi: midiOf(curDeg) + (ai % 2 ? 12 : 7), vel: 0.08 + rnd() * 0.05 });
+        }
+      }
+      beat += secLen;
+    }
+    if (drums && rnd() < 0.5) { /* 无模板：不放鼓 */ }
+
+    /* 旋律整体挪到好听音域，过滤极端音 */
+    var med = melody.length ? melody.map(function (n) { return n.midi; }).sort(function (a, b) { return a - b; })[Math.floor(melody.length / 2)] : 72;
+    var shiftOct = Math.round((72 - med) / 12) * 12;
+    melody.forEach(function (n) { n.midi = Math.max(45, Math.min(96, n.midi + shiftOct)); });
+    chords.forEach(function (c) { c.midis = c.midis.map(function (m) { return Math.max(33, Math.min(84, m + shiftOct)); }); });
+    bassline.forEach(function (n) { n.midi = Math.max(28, Math.min(52, n.midi + shiftOct)); });
+    sparkles.forEach(function (n) { n.midi = Math.max(60, Math.min(100, n.midi + shiftOct)); });
+    arp.forEach(function (n) { n.midi = Math.max(55, Math.min(98, n.midi + shiftOct)); });
+    melody.sort(function (a, b) { return a.t - b.t; });
+
+    return {
+      id: 'f' + seed.toString(36) + '-' + (style ? style.id : 'free'),
+      tuning: 'A4=432Hz', tag: '天籁', engine: 'free',
+      mode: mode, arpInst: inst2 || lead, counterInst: inst2 || lead, sparkInst: lead,
+      name: (function () {
+        if (opts.name) return opts.name;
+        try { return autoName; } catch (e) { return '自由生成 ' + (seed % 1000); }
+      })(),
+      styleId: style ? style.id : 'aurora', mood: style ? style.mood : '',
+      bpm: bpm, root: root, scaleName: scaleName, instrument: lead, seed: seed,
+      bars: Math.ceil(totalBeats / 4), created: opts.created || Date.now(),
+      percInst: null, legato: 1, doubleInst: null, chordInst: comp,
+      gain: 1, wet: 0.42 + rnd() * 0.22,
+      melody: melody, chords: chords, drums: drums, sparkles: sparkles,
+      bassline: bassline, arp: arp, counter: counter,
+      motifNames: motifUse.slice(0, 3), motifKeys: motifUse.slice(0, 3),
+      freeForm: true
+    };
+  }
+
   function composePiece(opts) {
     opts = opts || {};
     if (opts.searched) return composePieceOne(opts);
@@ -7539,14 +7670,14 @@
       o2.searched = true;
       delete o2.motifKeys;
       var pc2;
-      try { pc2 = composePieceOne(o2); } catch (e) { continue; }
+      try { pc2 = (window.__czFreeForm === false ? composePieceOne(o2) : composeFreePiece(o2)); } catch (e) { continue; }
       if ((pc2.melody || []).length < 60) continue;   /* 残曲不要：以前会出现"只有低音"的曲子 */
       mixRebalance(pc2);
       cands.push(pc2);
       bases.push(scorePiece(pc2));
       sleeps.push(learnScore(pc2));
     }
-    if (!cands.length) return composePieceOne(opts);
+    if (!cands.length) { try { return composeFreePiece(opts); } catch (e) { return composePieceOne(opts); } }
     /* 学习分在候选内归一化：只看"这一批里相对更喜欢哪个"，不因权重绝对值饱和而失效 */
     var lmin = Math.min.apply(null, sleeps), lmax = Math.max.apply(null, sleeps);
     var lspan = Math.max(0.02, lmax - lmin);
@@ -7579,7 +7710,7 @@
   try {
     window.__czMusic = {
       MOTIFS: MOTIFS, MOTIF_META: MOTIF_META, MOTIF_FAMILIES: MOTIF_FAMILIES,
-      STYLES: STYLES, SCALES: SCALES, INST_CATS: INST_CATS, INST_IDIOM: INST_IDIOM, instCat: instCat, idiomOf: idiomOf, composePiece: composePiece, composeEvolving: composeEvolving,
+      STYLES: STYLES, SCALES: SCALES, INST_CATS: INST_CATS, INST_IDIOM: INST_IDIOM, instCat: instCat, idiomOf: idiomOf, composePiece: composePiece, composeEvolving: composeEvolving, free: function (o) { return composeFreePiece(o); },
       motifName: motifName, motifFamily: motifFamily,
       saveLibraryPiece: saveLibraryPiece, pieceFromSaved: pieceFromSaved, renderLibrary: renderLibrary,
       getLibrary: function () { return library; },
@@ -12331,7 +12462,7 @@
   setInterval(dbgUpdate, 800);
 
   /* 调试钩子：便于自动化测试（不影响正常使用） */
-  window.__cz = { state: state, audio: Audio, analyser: function () { return analyser; }, detectPitch: detectPitch, tune432KeepTempo: tune432KeepTempo, resamplePcm: resamplePcm, TUNE_RATIO: TUNE_RATIO, estimateTuningA4: estimateTuningA4, musicInfo: function () { return { hasEl: !!musicEl, rate: musicEl ? musicEl.playbackRate : null, hasSrc: !!musicSrc, tune: state.tune432 }; }, debug: { cur: curArr, prev: prevArr, lutCache: lutCache, lutIdx: lutIdx }, compose: composePiece, styles: STYLES, musicPrompt: buildMusicPrompt, tta: TTA_CONFIG, player: player, visQueue: visQueue };
+  window.__cz = { state: state, audio: Audio, analyser: function () { return analyser; }, detectPitch: detectPitch, tune432KeepTempo: tune432KeepTempo, resamplePcm: resamplePcm, TUNE_RATIO: TUNE_RATIO, estimateTuningA4: estimateTuningA4, musicInfo: function () { return { hasEl: !!musicEl, rate: musicEl ? musicEl.playbackRate : null, hasSrc: !!musicSrc, tune: state.tune432 }; }, debug: { cur: curArr, prev: prevArr, lutCache: lutCache, lutIdx: lutIdx }, compose: composePiece, free: function(o){ return composeFreePiece(o); }, styles: STYLES, musicPrompt: buildMusicPrompt, tta: TTA_CONFIG, player: player, visQueue: visQueue };
 
   resize();
   cam.theta = cam.tTheta;
