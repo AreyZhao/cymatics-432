@@ -571,7 +571,11 @@
   body.simple-ui .simple-only{display:inline-flex}
   body.simple-ui #top-bar .bar{gap:6px}
   /* 完整界面：音色按钮靠右，和全屏/帮助一起排在右上角 */
-  body:not(.simple-ui) #instPickBtn{margin-left:auto}
+  body:not(.simple-ui) #top-bar .bar{gap:3px;flex-wrap:nowrap;justify-content:flex-start}
+  body:not(.simple-ui) #top-bar .brand{display:none}
+  body:not(.simple-ui) #top-bar .btn{padding:5px 6px;font-size:10.5px;letter-spacing:0}
+  body:not(.simple-ui) #instPickBtn{margin-left:auto;padding-left:8px;padding-right:8px}
+  body:not(.simple-ui) #helpBtn{display:none}
   #twPanel{position:fixed;inset:0;z-index:89;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
   #twPanel[hidden]{display:none}
   .tw-card{width:min(94vw,420px);max-height:88vh;overflow:auto;background:rgba(12,16,22,.98);border:1px solid var(--stroke);border-radius:16px;padding:12px 14px 16px;color:var(--text)}
@@ -2754,23 +2758,23 @@
   }
 
   var STYLES = [
-    { id: 'aurora', name: '极光 · 空灵', icon: '🌌', mood: '空灵', bpm: 194, bpmRange: [182, 204], scale: 'penta', drums: 'soft', wet: 0.8, octave: 24, bright: true, school: 'debussy', soloChance: 0.05, ensRange: [4, 5], introBeats: 8, introTex: 0, altScales: ['dorian', 'minorPenta'], velScale: 0.95, liveliness: 2.0, gain: 2.4, arpChance: 0.5, sparkle: 2.2, legato: 1.08, wave: 0.4, waveCycles: 3, swing: 0.06, groove: 0.55, percLayer: 1, pats: [[0, 1, 2, 3, 4, 5, 6], [0, 0.5, 1.5, 2, 3, 4, 4.5, 5.5, 6], [0, 1.5, 2, 3, 3.5, 4.5, 5, 6]], motifs: ['clair','gymnopedie','gnossienne','arabesque','reverie','laFille','voiles','jardins','cathedrale','ravelPavane','jeuxDEau','maMere','miroirs','valseRavel','sakura','furusato','akatombo','kojo','mujige','fisherboat','erquan','moonPalace','highMountain','lull','drift','hover','chime','bells','aquarium','elephant','real_albeniz_0','real_albeniz_5','real_bach_10','real_bach_15','real_beethoven_20','real_beethoven_25','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','mdl_004','mdl_022','mdl_034','mdl_046','mdl_058','mdl_068','mdl_080','mdl_094','mdl_108','mdl_124','mdl_135','mdl_152','nn_000','nn_014','nn_028','nn_056','nn_070','nn_000','nn_008','nn_020','nn_031','nn_040','nn_072','nn_080','nn_089','nn_097','nn_106','nn_000','nn_008','nn_018','nn_027','nn_034','nn_041','nn_049','nn_059','nn_071','nn_081','nn_090','nn_099'], instPool: ['flute', 'harp', 'ep', 'piano', 'clarinet', 'violin', 'marimba', 'bell', 'musicbox', 'guzheng', 'panflute', 'recorder', 'handpan', 'synth', 'bianzhong'],
+    { id: 'aurora', name: '极光 · 空灵', icon: '🌌', mood: '空灵', bpm: 194, bpmRange: [182, 204], scale: 'penta', drums: 'soft', wet: 0.78, octave: 24, bright: true, school: 'debussy', soloChance: 0.05, ensRange: [4, 5], introBeats: 8, introTex: 0, altScales: ['dorian', 'minorPenta'], velScale: 0.95, liveliness: 1.92, gain: 2.4, arpChance: 0.5, sparkle: 2.2, legato: 1.05, wave: 0.4, waveCycles: 3, swing: 0.06, groove: 0.6, percLayer: 1, pats: [[0, 1, 2, 3, 4, 5, 6], [0, 0.5, 1.5, 2, 3, 4, 4.5, 5.5, 6], [0, 1.5, 2, 3, 3.5, 4.5, 5, 6]], motifs: ['clair','gymnopedie','gnossienne','arabesque','reverie','laFille','voiles','jardins','cathedrale','ravelPavane','jeuxDEau','maMere','miroirs','valseRavel','sakura','furusato','akatombo','kojo','mujige','fisherboat','erquan','moonPalace','highMountain','lull','drift','hover','chime','bells','aquarium','elephant','real_albeniz_0','real_albeniz_5','real_bach_10','real_bach_15','real_beethoven_20','real_beethoven_25','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','mdl_004','mdl_022','mdl_034','mdl_046','mdl_058','mdl_068','mdl_080','mdl_094','mdl_108','mdl_124','mdl_135','mdl_152','nn_000','nn_014','nn_028','nn_056','nn_070','nn_000','nn_008','nn_020','nn_031','nn_040','nn_072','nn_080','nn_089','nn_097','nn_106','nn_000','nn_008','nn_018','nn_027','nn_034','nn_041','nn_049','nn_059','nn_071','nn_081','nn_090','nn_099'], instPool: ['flute', 'harp', 'ep', 'piano', 'clarinet', 'violin', 'marimba', 'bell', 'musicbox', 'guzheng', 'panflute', 'recorder', 'handpan', 'synth', 'bianzhong'],
       desc: '极光与霞光。空灵通透的多层合奏：主奏 + 和声 + 琶音 + 打击，句子舒展、留白仍在。',
       visual: { hex: '#b388ff', hue: 0.75 },
       game: { insts: ['flute', 'harp', 'guzheng'], scale: 'penta', tip: '五声慢板 · 长音铺展' } },
-    { id: 'night',  name: '夜色 · 心动', icon: '🌃', mood: '优美', bpm: 125, bpmRange: [115, 134], scale: 'major', drums: 'soft', wet: 0.45, octave: 24, bright: true, school: 'schubert', soloChance: 0.06, ensRange: [4, 5], introBeats: 8, introTex: 2, altScales: ['penta'], velScale: 0.9, liveliness: 1.25, gain: 1.5, arpChance: 0.45, sparkle: 1.35, legato: 1.08, wave: 0.5, waveCycles: 2, swing: 0.035, pats: [[0, 1.5, 2.5, 3.5, 5], [0, 1, 2, 3.5, 4.5, 5.5, 6.5], [0, 2, 3, 4.5, 6]], motifs: ['chopin','schubert','serenade','aveMaria','traumerei','liebestraum','consolation','barcarolle','sicilienne','pavaneFaure','nocturne','melancolie','brahms','lullabyBrahms','adagioBruch','intermezzo','wangchunfeng','yuyehua','jasmine','liuyang','kangding','riverWater','laPaloma','cumparsita','minuet','court','lull','siciliano','moonlight','etudeTristesse','real_bach_10','real_bach_15','real_beethoven_20','real_beethoven_25','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','real_chopin_50','real_chopin_55','mdl_032','mdl_044','mdl_052','mdl_066','mdl_077','mdl_087','mdl_106','mdl_120','mdl_132','mdl_147','mdl_164','mdl_172','nn_019','nn_026','nn_040','nn_047','nn_061','nn_068','nn_075','nn_089','nn_015','nn_027','nn_038','nn_048','nn_070','nn_078','nn_087','nn_095','nn_102','nn_115','nn_123','nn_016','nn_024','nn_032','nn_039','nn_047','nn_057','nn_068','nn_079','nn_087','nn_097','nn_106','nn_114'], instPool: ['ep', 'piano', 'guzheng', 'pipa', 'bell', 'musicbox', 'harp', 'flute', 'clarinet'],
+    { id: 'night',  name: '夜色 · 心动', icon: '🌃', mood: '优美', bpm: 125, bpmRange: [115, 134], scale: 'major', drums: 'soft', wet: 0.45, octave: 24, bright: true, school: 'schubert', soloChance: 0.06, ensRange: [4, 5], introBeats: 8, introTex: 2, altScales: ['penta'], velScale: 0.9, liveliness: 1.15, gain: 1.5, arpChance: 0.4, sparkle: 1.25, legato: 1.06, wave: 0.5, waveCycles: 2, swing: 0.035, pats: [[0, 1.5, 2.5, 3.5, 5], [0, 1, 2, 3.5, 4.5, 5.5, 6.5], [0, 2, 3, 4.5, 6]], motifs: ['chopin','schubert','serenade','aveMaria','traumerei','liebestraum','consolation','barcarolle','sicilienne','pavaneFaure','nocturne','melancolie','brahms','lullabyBrahms','adagioBruch','intermezzo','wangchunfeng','yuyehua','jasmine','liuyang','kangding','riverWater','laPaloma','cumparsita','minuet','court','lull','siciliano','moonlight','etudeTristesse','real_bach_10','real_bach_15','real_beethoven_20','real_beethoven_25','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','real_chopin_50','real_chopin_55','mdl_032','mdl_044','mdl_052','mdl_066','mdl_077','mdl_087','mdl_106','mdl_120','mdl_132','mdl_147','mdl_164','mdl_172','nn_019','nn_026','nn_040','nn_047','nn_061','nn_068','nn_075','nn_089','nn_015','nn_027','nn_038','nn_048','nn_070','nn_078','nn_087','nn_095','nn_102','nn_115','nn_123','nn_016','nn_024','nn_032','nn_039','nn_047','nn_057','nn_068','nn_079','nn_087','nn_097','nn_106','nn_114'], instPool: ['ep', 'piano', 'guzheng', 'pipa', 'bell', 'musicbox', 'harp', 'flute', 'clarinet'],
       desc: '夜色归途。温暖电钢与钟琴，中速、有呼吸感。',
       visual: { hex: '#ff9ec7', hue: 0.95 },
       game: { insts: ['ep', 'piano', 'musicbox'], scale: 'major', tip: '大调中速 · 温暖和弦' } },
-    { id: 'neon',   name: '霓虹 · 律动', icon: '🌈', mood: '律动', bpm: 168, bpmRange: [156, 182], scale: 'penta', drums: 'groove', wet: 0.35, octave: 24, bright: true, school: 'reich', soloChance: 0.05, ensRange: [4, 5], introBeats: 0, introTex: 2, altScales: ['minorPenta', 'major'], velScale: 0.88, liveliness: 1.5, gain: 1.0, arpChance: 0.58, sparkle: 1.5, groove: 1.0, percLayer: 1, wave: 0.12, waveCycles: 4, swing: 0.06, pats: [[0, 1, 2, 3, 4, 5, 6], [0, 1, 1.5, 2, 3, 4, 4.5, 5, 6], [0, 0.5, 1.5, 2.5, 3, 4, 5, 6]], motifs: ['turkish','elise','play','classical','rise','march','habanera','mapleLeaf','entertainer','easyWinners','stride','blues12','boogie','cakewalk','ragStride','goldenSnake','horseRace','purpleBamboo','diudiu','tianheihei','alamuhan','tarantella','bumblebee','cancan','williamTell','barberSeville','gazza','rondo','sonatina','twinkle','eineKleine','queenNight','real_beethoven_20','real_beethoven_25','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','real_chopin_50','real_chopin_55','real_chopin_60','real_chopin_65','mdl_049','mdl_062','mdl_073','mdl_085','mdl_103','mdl_115','mdl_129','mdl_140','mdl_159','mdl_170','mdl_180','mdl_189','nn_024','nn_031','nn_038','nn_080','nn_087','nn_101','nn_036','nn_044','nn_057','nn_068','nn_075','nn_093','nn_100','nn_110','nn_120','nn_132','nn_030','nn_037','nn_045','nn_055','nn_064','nn_076','nn_085','nn_095','nn_102','nn_112','nn_121','nn_128'], instPool: ['synth', 'marimba', 'pipa', 'guzheng', 'bell', 'piccolo', 'ep', 'piano'],
+    { id: 'neon',   name: '霓虹 · 律动', icon: '🌈', mood: '律动', bpm: 168, bpmRange: [156, 182], scale: 'penta', drums: 'groove', wet: 0.35, octave: 24, bright: true, school: 'reich', soloChance: 0.05, ensRange: [4, 5], introBeats: 0, introTex: 2, altScales: ['minorPenta', 'major'], velScale: 0.88, liveliness: 1.45, gain: 1.0, arpChance: 0.55, sparkle: 1.4, groove: 1.0, percLayer: 1, wave: 0.12, waveCycles: 4, swing: 0.06, pats: [[0, 1, 2, 3, 4, 5, 6], [0, 1, 1.5, 2, 3, 4, 4.5, 5, 6], [0, 0.5, 1.5, 2.5, 3, 4, 5, 6]], motifs: ['turkish','elise','play','classical','rise','march','habanera','mapleLeaf','entertainer','easyWinners','stride','blues12','boogie','cakewalk','ragStride','goldenSnake','horseRace','purpleBamboo','diudiu','tianheihei','alamuhan','tarantella','bumblebee','cancan','williamTell','barberSeville','gazza','rondo','sonatina','twinkle','eineKleine','queenNight','real_beethoven_20','real_beethoven_25','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','real_chopin_50','real_chopin_55','real_chopin_60','real_chopin_65','mdl_049','mdl_062','mdl_073','mdl_085','mdl_103','mdl_115','mdl_129','mdl_140','mdl_159','mdl_170','mdl_180','mdl_189','nn_024','nn_031','nn_038','nn_080','nn_087','nn_101','nn_036','nn_044','nn_057','nn_068','nn_075','nn_093','nn_100','nn_110','nn_120','nn_132','nn_030','nn_037','nn_045','nn_055','nn_064','nn_076','nn_085','nn_095','nn_102','nn_112','nn_121','nn_128'], instPool: ['synth', 'marimba', 'pipa', 'guzheng', 'bell', 'piccolo', 'ep', 'piano'],
       desc: '城市霓虹。明亮合成器与马林巴，短句推进。',
       visual: { hex: '#00e5ff', hue: 0.55 },
       game: { insts: ['synth', 'pipa', 'piccolo'], scale: 'penta', tip: '五声律动 · 短促跳跃' } },
-    { id: 'pulse',  name: '脉冲 · 震撼', icon: '⚡', mood: '震撼', bpm: 120, bpmRange: [113, 134], scale: 'penta', drums: 'soft', wet: 0.5, octave: 12, bright: false, school: 'bruckner', soloChance: 0.04, ensRange: [4, 5], introBeats: 16, introTex: 1, altScales: ['minorPenta', 'dorian'], velScale: 0.9, liveliness: 1.05, legato: 1.12, gain: 1.32, arpChance: 0.35, sparkle: 0.9, groove: 0.6, percLayer: 1, wave: 1.35, waveCycles: 2, swing: 0, pats: [[0, 2, 4, 6], [0, 1, 2, 3, 4, 5, 6], [0, 2, 3, 4, 6]], motifs: ['canon','march','fall','ode','swan','spring','springRiver','chaconne','passacaglia','organToccata','winter','fugue','symphony5','pathetique','newWorld','moldau','finlandia','pomp','nimrod','venus','jupiter','polovtsian','scheherazade','mountainKing','danceMacabre','revolutionary','polonaise','paganini','emperor','highMountain','horseRace','colorfulClouds','erquan','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','real_chopin_50','real_chopin_55','real_chopin_60','real_chopin_65','real_chopin_70','real_chopin_75','mdl_069','mdl_081','mdl_095','mdl_112','mdl_125','mdl_136','mdl_153','mdl_168','mdl_178','mdl_187','mdl_199','mdl_211','nn_036','nn_043','nn_057','nn_071','nn_078','nn_099','nn_106','nn_113','nn_055','nn_081','nn_090','nn_098','nn_108','nn_118','nn_129','nn_140','nn_150','nn_157','nn_043','nn_053','nn_061','nn_072','nn_082','nn_092','nn_100','nn_109','nn_118','nn_126','nn_133','nn_147'], instPool: ['clarinet', 'flute', 'handpan', 'marimba', 'ep', 'piano', 'bianzhong', 'bell', 'guzheng'],
+    { id: 'pulse',  name: '脉冲 · 震撼', icon: '⚡', mood: '震撼', bpm: 120, bpmRange: [113, 134], scale: 'penta', drums: 'soft', wet: 0.5, octave: 12, bright: false, school: 'bruckner', soloChance: 0.04, ensRange: [4, 5], introBeats: 16, introTex: 1, altScales: ['minorPenta', 'dorian'], velScale: 0.9, liveliness: 0.95, legato: 1.1, gain: 1.32, arpChance: 0.3, sparkle: 0.9, groove: 0.55, percLayer: 1, wave: 1.35, waveCycles: 2, swing: 0, pats: [[0, 2, 4, 6], [0, 1, 2, 3, 4, 5, 6], [0, 2, 3, 4, 6]], motifs: ['canon','march','fall','ode','swan','spring','springRiver','chaconne','passacaglia','organToccata','winter','fugue','symphony5','pathetique','newWorld','moldau','finlandia','pomp','nimrod','venus','jupiter','polovtsian','scheherazade','mountainKing','danceMacabre','revolutionary','polonaise','paganini','emperor','highMountain','horseRace','colorfulClouds','erquan','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','real_chopin_50','real_chopin_55','real_chopin_60','real_chopin_65','real_chopin_70','real_chopin_75','mdl_069','mdl_081','mdl_095','mdl_112','mdl_125','mdl_136','mdl_153','mdl_168','mdl_178','mdl_187','mdl_199','mdl_211','nn_036','nn_043','nn_057','nn_071','nn_078','nn_099','nn_106','nn_113','nn_055','nn_081','nn_090','nn_098','nn_108','nn_118','nn_129','nn_140','nn_150','nn_157','nn_043','nn_053','nn_061','nn_072','nn_082','nn_092','nn_100','nn_109','nn_118','nn_126','nn_133','nn_147'], instPool: ['clarinet', 'flute', 'handpan', 'marimba', 'ep', 'piano', 'bianzhong', 'bell', 'guzheng'],
       desc: '惊涛与穹顶。厚重低音，浪涌式渐强。',
       visual: { hex: '#ffb74d', hue: 0.09 },
       game: { insts: ['bianzhong', 'handpan', 'clarinet'], scale: 'minor', tip: '小调低音 · 浪涌推进' } },
-    { id: 'grow',   name: '潮生 · 律动', icon: '🌀', mood: '律动', bpm: 163, bpmRange: [149, 180], scale: 'major', drums: 'groove', wet: 0.42, octave: 24, bright: true, evolving: true, school: 'reich', soloChance: 0.05, ensRange: [4, 5], introBeats: 4, introTex: 1, altScales: ['penta', 'dorian'], velScale: 0.92, liveliness: 1.62, gain: 1.15, arpChance: 0.66, sparkle: 1.35, groove: 0.9, percLayer: 1, wave: 0.9, waveCycles: 4, swing: 0.05, legato: 1.0, pats: [[0, 1, 1.5, 2, 2.5, 3, 4, 5], [0, 0.5, 1, 2, 2.5, 3.5, 4, 5, 5.5, 6], [0, 0.75, 1.5, 2.25, 3, 3.75, 4.5, 5.25]], motifs: ['round','wave','rise','springRiver','jasmine','irish','plum','kalinka','troika','korobeiniki','volga','czardas','santaLucia','funiculi','bellaCiao','ohSusanna','campTown','redRiver','homeRange','skyBoat','irishWasherwoman','swallowtail','planxty','danny','auldLang','kangding','mujige','gada','alamuhan','colorfulClouds','fisherboat','goldenSnake','purpleBamboo','riverWater','yangguan','real_burgmueller_40','real_chopin_45','real_chopin_50','real_chopin_55','real_chopin_60','real_chopin_65','real_chopin_70','real_chopin_75','real_christmas_80','real_clementi_85','mdl_088','mdl_107','mdl_122','mdl_134','mdl_148','mdl_165','mdl_174','mdl_184','mdl_194','mdl_209','mdl_217','mdl_229','nn_048','nn_055','nn_076','nn_083','nn_090','nn_097','nn_118','nn_125','nn_071','nn_079','nn_096','nn_103','nn_116','nn_125','nn_136','nn_148','nn_155','nn_164','nn_058','nn_070','nn_080','nn_089','nn_098','nn_107','nn_115','nn_124','nn_131','nn_140','nn_155','nn_164'], instPool: ['marimba', 'bell', 'harp', 'guzheng', 'pipa', 'flute', 'piano', 'musicbox'],
+    { id: 'grow',   name: '潮生 · 律动', icon: '🌀', mood: '律动', bpm: 163, bpmRange: [149, 180], scale: 'major', drums: 'groove', wet: 0.42, octave: 24, bright: true, evolving: true, school: 'reich', soloChance: 0.05, ensRange: [4, 5], introBeats: 4, introTex: 1, altScales: ['penta', 'dorian'], velScale: 0.92, liveliness: 1.55, gain: 1.15, arpChance: 0.62, sparkle: 1.3, groove: 0.9, percLayer: 1, wave: 0.9, waveCycles: 4, swing: 0.05, legato: 1.0, pats: [[0, 1, 1.5, 2, 2.5, 3, 4, 5], [0, 0.5, 1, 2, 2.5, 3.5, 4, 5, 5.5, 6], [0, 0.75, 1.5, 2.25, 3, 3.75, 4.5, 5.25]], motifs: ['round','wave','rise','springRiver','jasmine','irish','plum','kalinka','troika','korobeiniki','volga','czardas','santaLucia','funiculi','bellaCiao','ohSusanna','campTown','redRiver','homeRange','skyBoat','irishWasherwoman','swallowtail','planxty','danny','auldLang','kangding','mujige','gada','alamuhan','colorfulClouds','fisherboat','goldenSnake','purpleBamboo','riverWater','yangguan','real_burgmueller_40','real_chopin_45','real_chopin_50','real_chopin_55','real_chopin_60','real_chopin_65','real_chopin_70','real_chopin_75','real_christmas_80','real_clementi_85','mdl_088','mdl_107','mdl_122','mdl_134','mdl_148','mdl_165','mdl_174','mdl_184','mdl_194','mdl_209','mdl_217','mdl_229','nn_048','nn_055','nn_076','nn_083','nn_090','nn_097','nn_118','nn_125','nn_071','nn_079','nn_096','nn_103','nn_116','nn_125','nn_136','nn_148','nn_155','nn_164','nn_058','nn_070','nn_080','nn_089','nn_098','nn_107','nn_115','nn_124','nn_131','nn_140','nn_155','nn_164'], instPool: ['marimba', 'bell', 'harp', 'guzheng', 'pipa', 'flute', 'piano', 'musicbox'],
       desc: '潮起潮落。马林巴与钟琴，循环渐层生长。',
       visual: { hex: '#36f1a1', hue: 0.42 },
       game: { insts: ['marimba', 'guzheng', 'harp'], scale: 'major', tip: '大调循环 · 渐层生长' } },
@@ -6884,7 +6888,6 @@
     var trsDraw = TRS[Math.floor(rndSel() * TRS.length)];
     var root = opts.root == null ? rootDraw + trsDraw : opts.root;
     var pool = style.instPool || ['flute', 'harp', 'clarinet', 'marimba', 'bell', 'ep', 'piano', 'guzheng', 'handpan', 'musicbox'];
-    var ensPool = style.ensPool || pool;   /* 合奏时优先从本家族的音色里挑 */
     var SUST_SET = { flute: 1, clarinet: 1, violin: 1, panflute: 1, recorder: 1, piccolo: 1, ep: 1, synth: 1 };
     var leadPick = pool[Math.floor(rndSel() * pool.length)];
     if (style.legato && rndSel() < 0.6) {
@@ -6897,39 +6900,11 @@
     var compInst = (opts.comp && opts.comp !== lead) ? opts.comp : compPick;
     var sparkInst = compInst;
     var arrProf = INST_ARRANGE[lead] || null;
-    /* 合奏件数梯度：5 件最多 → 4 → 3 → 2 → 独奏最少 */
-    var soloDraw = (style.soloChance == null ? 0.05 : style.soloChance);
-    if (arrProf) soloDraw = Math.max(soloDraw, (arrProf.soloChance || 0) * 0.1);
-    /* 件数排序（按用户口味）：3 件最常见 → 4 → 5 → 2 → 1 */
-    var pSolo = Math.min(0.1, Math.max(0.03, soloDraw));
-    var pDuo = 0.11, pTri = 0.38, pQuad = 0.26;
-    var sizeDraw = rndSel();
-    var ensN;
-    if (sizeDraw < pSolo) ensN = 1;
-    else if (sizeDraw < pSolo + pDuo) ensN = 2;
-    else if (sizeDraw < pSolo + pDuo + pTri) ensN = 3;
-    else if (sizeDraw < pSolo + pDuo + pTri + pQuad) ensN = 4;
-    else ensN = 5;
-    var mode = ensN === 1 ? 'solo' : (ensN === 2 ? 'duo' : 'ensemble');
+    var soloDraw = (style.soloChance || 0.3);
+    if (arrProf) soloDraw = Math.max(soloDraw, arrProf.soloChance || 0);
+    var solo = rndSel() < soloDraw;
+    var mode = solo ? 'solo' : (rndSel() < 0.5 ? 'duo' : 'ensemble');
     var inst = lead;
-    /* 合奏配器：先从风格音色池里挑，池子不够再补通用音色，保证不重复 */
-    var ENS_PAD = ['harp', 'ep', 'piano', 'violin', 'guzheng', 'synth', 'clarinet'];
-    var ENS_ARP = ['piano', 'ep', 'harp', 'marimba', 'guzheng', 'musicbox', 'synth'];
-    var ENS_SPARK = ['bell', 'musicbox', 'marimba', 'bianzhong', 'harp'];
-    var ENS_EXTRA = ['clarinet', 'flute', 'violin', 'panflute', 'recorder', 'harp', 'guitar', 'pipa'];
-    var chosen = [lead];
-    function pickEns(cands) {
-      var order = [], k;
-      for (k = 0; k < ensPool.length; k++) if (cands.indexOf(ensPool[k]) >= 0 && chosen.indexOf(ensPool[k]) < 0 && order.indexOf(ensPool[k]) < 0) order.push(ensPool[k]);
-      for (k = 0; k < pool.length; k++) if (cands.indexOf(pool[k]) >= 0 && chosen.indexOf(pool[k]) < 0 && order.indexOf(pool[k]) < 0) order.push(pool[k]);
-      for (k = 0; k < cands.length; k++) if (chosen.indexOf(cands[k]) < 0 && order.indexOf(cands[k]) < 0) order.push(cands[k]);
-      if (!order.length) return chosen[0];
-      var pick = order[Math.floor(rndSel() * order.length)];
-      chosen.push(pick);
-      return pick;
-    }
-    var padInst = pickEns(ENS_PAD), arpInstEns = pickEns(ENS_ARP);
-    var sparkInstEns = pickEns(ENS_SPARK), extraInst = pickEns(ENS_EXTRA);
     var scalePool = [style.scale].concat(style.altScales || []);
     var scaleName = scalePool[Math.floor(rndSel() * scalePool.length)];
     var scale = SCALES[scaleName] || SCALES.penta;
@@ -6938,51 +6913,16 @@
 
     if (style.evolving) {
       var ev = composeEvolving(style, rnd, root, inst);
-      /* 渐层风格：声部全保留，件数只限制"用几种音色"，多余声部复用已选音色 */
-      var evArp = (ev.arp || []).slice();
-      var evHasArp = evArp.some(function (a5) { return !a5.perc; });
-      var evHasPerc = evArp.some(function (a5) { return !!a5.perc; });
-      var evSlots = [
-        { k: 'pad', inst: padInst, on: (ev.chords || []).length > 0 },
-        { k: 'perc', inst: ev.percInst, on: !!ev.percInst },
-        { k: 'arp', inst: arpInstEns, on: evHasArp },
-        { k: 'spark', inst: sparkInstEns, on: (ev.sparkles || []).length > 0 }
-      ];
-      var evChosen = [inst], evMap = {}, evNeed = Math.max(0, ensN - 1);
-      for (var ei2 = 0; ei2 < evSlots.length; ei2++) {
-        var es = evSlots[ei2];
-        if (!es.on || !es.inst) continue;
-        if (evNeed > 0 && evChosen.indexOf(es.inst) < 0) { evMap[es.k] = es.inst; evChosen.push(es.inst); evNeed--; }
-      }
-      function evReuse(pref) {
-        for (var ri2 = 0; ri2 < pref.length; ri2++) if (evMap[pref[ri2]]) return evMap[pref[ri2]];
-        return evChosen.length > 1 ? evChosen[1] : evChosen[0];
-      }
-      if ((ev.chords || []).length && !evMap.pad) evMap.pad = evReuse(['arp', 'spark']);
-      if (evHasArp && !evMap.arp) evMap.arp = evReuse(['pad', 'spark']);
-      if ((ev.sparkles || []).length && !evMap.spark) evMap.spark = evReuse(['pad', 'arp']);
-      if (evHasPerc && !evMap.perc) evMap.perc = evReuse(['pad', 'arp']);
-      var evSolo = ensN <= 1;
-      var evRet = {
+      return {
         id: 't' + seed.toString(36) + '-' + style.id,
         tuning: 'A4=432Hz', tag: '天籁', engine: 'piece432',
-        mode: evSolo ? 'solo' : (ensN === 2 ? 'duo' : 'ensemble'),
-        arpInst: evMap.arp || evMap.pad || inst,
-        counterInst: evMap.arp || evMap.pad || inst,
-        sparkInst: evMap.spark || evMap.pad || inst,
+        mode: 'ensemble', arpInst: compInst, counterInst: compInst, sparkInst: sparkInst,
         name: opts.name || autoName,
         styleId: style.id, mood: style.mood, bpm: bpm, root: root, scaleName: style.scale,
         instrument: inst, seed: seed, bars: ev.bars, created: opts.created || Date.now(),
-        percInst: evMap.perc || null, legato: ev.legato,
-        doubleInst: (!evSolo && ev.legato && evMap.pad) ? evMap.pad : null,
-        chordInst: evMap.pad || 'harp', gain: style.gain || 1,
-        wet: style.wet, melody: ev.melody,
-        chords: evSolo ? [] : ev.chords, drums: evSolo ? [] : ev.drums,
-        sparkles: evSolo ? [] : ev.sparkles, bassline: ev.bassline,
-        arp: evSolo ? [] : evArp, counter: evSolo ? [] : ev.counter,
-        motifNames: ev.motifNames, motifKeys: ev.motifKeys || []
+        percInst: ev.percInst, legato: ev.legato, doubleInst: ev.doubleInst, chordInst: ev.chordInst, gain: style.gain || 1,
+        wet: style.wet, melody: ev.melody, chords: ev.chords, drums: ev.drums, sparkles: ev.sparkles, bassline: ev.bassline, arp: ev.arp, counter: ev.counter, motifNames: ev.motifNames
       };
-      return idiomShape(evRet, inst, rnd);
     }
     var octJit = rndSel() < 0.4 ? (rndSel() < 0.5 ? 12 : -12) : 0;
     var OCT = Math.max(12, Math.min(36, (OCT || 24) + octJit));
@@ -7108,7 +7048,7 @@
           for (var it2 = 0; it2 < 8; it2 += 2) {
             arp.push({ t: base + it2, midi: chord[it2 % 3] + 12, vel: it2 % 4 ? 0.08 : 0.12 });
           }
-        } else if (introTex === 3 && mode === 'ensemble' && style.drums !== 'none') {
+        } else if (introTex === 3 && mode === 'ensemble') {
           drums.push({ kind: 'kick', t: base, vel: 0.3 }, { kind: 'kick', t: base + 4, vel: 0.22 });
           drums.push({ kind: 'hat', t: base + 2, vel: 0.06 });
         }
@@ -7208,13 +7148,13 @@
       }
 
       /* 层 6：轻柔打击（仅全编制、中段后，前奏与收尾都没有） */
-      if (mode === 'duo' && layer >= 1 && !isIntro && !isOutro && style.drums !== 'none') {
+      if (mode === 'duo' && layer >= 1 && !isIntro && !isOutro) {
         drums.push({ kind: 'hat', t: base + 2, vel: 0.05 * env }, { kind: 'hat', t: base + 6, vel: 0.05 * env });
       }
-      if (mode === 'ensemble' && layer === 1 && !isIntro && !isOutro && style.drums !== 'none') {
+      if (mode === 'ensemble' && layer === 1 && !isIntro && !isOutro) {
         drums.push({ kind: 'hat', t: base + 2, vel: 0.06 * env }, { kind: 'hat', t: base + 6, vel: 0.06 * env });
       }
-      if (mode === 'ensemble' && layer >= 2 && !isIntro && !isOutro && variant !== 3 && style.drums !== 'none') {
+      if (mode === 'ensemble' && layer >= 2 && !isIntro && !isOutro && variant !== 3) {
         if (style.drums === 'epic') {
           [0, 4].forEach(function (bt) { drums.push({ kind: 'kick', t: base + bt, vel: 0.45 * env }); });
           drums.push({ kind: 'hat', t: base + 2, vel: 0.08 * env }, { kind: 'hat', t: base + 6, vel: 0.07 * env });
@@ -7241,7 +7181,7 @@
       }
     }
     /* 打击乐织体层（律动风格）：颗粒乐器打底，替代鼓 */
-    var percLayer = addGrooveLayer(style, rnd, scale, root, sl, melody, sections, introEnd, chosen);
+    var percLayer = addGrooveLayer(style, rnd, scale, root, sl, melody, sections, introEnd);
     if (percLayer) {
       for (var pl2 = 0; pl2 < percLayer.notes.length; pl2++) {
         var pn2 = percLayer.notes[pl2];
@@ -7336,69 +7276,28 @@
     [melody, chords, drums, sparkles, bassline, arp, counter].forEach(function (arr) {
       for (var vi = 0; vi < arr.length; vi++) if (arr[vi] && arr[vi].vel) arr[vi].vel = Math.max(0.02, Math.min(0.95, arr[vi].vel * softK));
     });
-    /* 件数只决定"用几种音色"：各声部照旧全响，多出来的声部复用已选音色 */
-    var hasArpNotes = arp.some(function (a4) { return !a4.perc; });
-    var hasPercNotes = arp.some(function (a4) { return !!a4.perc; });
-    var slots = [
-      { k: 'pad', inst: padInst, on: chords.length > 0 },
-      { k: 'perc', inst: percLayer ? percLayer.inst : null, on: hasPercNotes },
-      { k: 'arp', inst: arpInstEns, on: hasArpNotes },
-      { k: 'spark', inst: sparkInstEns, on: sparkles.length > 0 },
-      { k: 'counter', inst: extraInst, on: counter.length > 0 }
-    ];
-    var chosenInsts = [inst], layerInst = {}, needInst = Math.max(0, ensN - 1);
-    for (var si2 = 0; si2 < slots.length; si2++) {
-      var sl3 = slots[si2];
-      if (!sl3.on) continue;
-      if (needInst > 0 && chosenInsts.indexOf(sl3.inst) < 0) { layerInst[sl3.k] = sl3.inst; chosenInsts.push(sl3.inst); needInst--; }
-    }
-    function reuseInst(prefer) {
-      for (var ri = 0; ri < prefer.length; ri++) if (layerInst[prefer[ri]]) return layerInst[prefer[ri]];
-      return chosenInsts.length > 1 ? chosenInsts[1] : chosenInsts[0];
-    }
-    if (chords.length && !layerInst.pad) layerInst.pad = reuseInst(['arp', 'spark']);
-    if (hasArpNotes && !layerInst.arp) layerInst.arp = reuseInst(['pad', 'spark']);
-    if (sparkles.length && !layerInst.spark) layerInst.spark = reuseInst(['pad', 'arp']);
-    if (counter.length && !layerInst.counter) layerInst.counter = reuseInst(['pad', 'arp', 'spark']);
-    if (hasPercNotes && !layerInst.perc) layerInst.perc = reuseInst(['pad', 'arp']);
-    if (ensN === 1) {
-      var soloFam = instCat(inst);
-      if (soloFam === 'pluck' || soloFam === 'struck' || soloFam === 'keys') {
-        /* 弹拨/敲击/键盘独奏：保留"自己伴奏自己"的分解和弦织体 */
-        var soloArp = arp.slice();
-        if (soloArp.length < 8) {
-          chords.forEach(function (ce) {
-            for (var ai3 = 0; ai3 < 4; ai3++) {
-              soloArp.push({ t: ce.t + ai3 * 0.25, midi: ce.midis[ai3 % ce.midis.length] + 12, vel: 0.10 + ai3 * 0.012 });
-            }
-          });
-        }
-        arp = soloArp;
-        layerInst = { arp: inst, pad: inst };
-        chords.length = 0; drums.length = 0; sparkles.length = 0; counter.length = 0;
-      } else {
-        chords.length = 0; drums.length = 0; sparkles.length = 0; counter.length = 0;
-        arp.length = 0; layerInst = {};
-      }
-    } else if (ensN === 2) {
+    if (mode === 'solo') {
+      chords.length = 0;
+      drums.length = 0;
+      sparkles.length = 0;
+      counter.length = 0;
+    } else if (mode === 'duo') {
       drums = drums.filter(function (d) { return d.kind === 'hat'; });
     }
-    var ret = {
+    return {
       id: 't' + seed.toString(36) + '-' + style.id,
       tuning: 'A4=432Hz', tag: '天籁', engine: 'piece432',
-      mode: mode, arpInst: mode === 'solo' ? inst : (layerInst.arp || padInst), counterInst: layerInst.counter || inst, sparkInst: layerInst.spark || padInst,
+      mode: mode, arpInst: mode === 'solo' ? inst : compInst, counterInst: compInst, sparkInst: sparkInst,
       name: opts.name || autoName,
       styleId: style.id, mood: style.mood, bpm: bpm, root: root, scaleName: scaleName,
       instrument: inst, seed: seed, bars: bars, created: opts.created || Date.now(),
       motifNames: [motifName(pair[0]), motifName(pair[1]), motifName(mCKey)],
       motifKeys: [pair[0], pair[1], mCKey],
       gain: style.gain || 1,
-      percInst: layerInst.perc || null,
-      legato: style.legato || 0, doubleInst: (ensN >= 2 && style.legato && layerInst.pad) ? layerInst.pad : null,
-      chordInst: layerInst.pad || chordBedInst || 'harp',
+      percInst: percLayer ? percLayer.inst : null,
+      legato: style.legato || 0, doubleInst: doubleInst, chordInst: chordBedInst || 'harp',
       wet: style.wet, melody: melody, chords: chords, drums: drums, sparkles: sparkles, bassline: bassline, arp: arp, counter: counter
     };
-    return idiomShape(ret, inst, rnd);
   }
 
   /* ===== 自适应学习：偏好权重 + 动机权重，随使用自我迭代 ===== */
@@ -11432,6 +11331,7 @@
       if (uiSimple && wbb && wbb.parentNode) wbb.parentNode.insertBefore(ipb, wbb);
       else if (bar) bar.appendChild(ipb);
     }
+    if (window.__syncInstBtn) setTimeout(window.__syncInstBtn, 0);
   }
   function setUiMode(simple) {
     uiSimple = !!simple;
@@ -11446,7 +11346,9 @@
     if (!pnl || !grid || !btn) return;
     function syncBtn() {
       var n = instName(state.instrument || 'piano');
-      btn.textContent = n;
+      var simple = document.body.classList.contains('simple-ui');
+      btn.textContent = simple ? n : '🎼';
+      btn.title = '音色：' + n;
     }
     function renderGrid() {
       grid.innerHTML = '';
