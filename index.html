@@ -529,6 +529,7 @@
   .ip-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
   .ip-head b{font-size:13.5px}
   .ip-head button{background:none;border:0;color:#cfd8e3;font-size:16px;padding:4px 8px}
+  .ip-sec{grid-column:1/-1;font-size:11px;letter-spacing:.06em;color:var(--muted);margin:6px 0 0}
   .ip-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
   .ip-grid button{padding:9px 6px;border-radius:10px;border:1px solid var(--stroke);background:rgba(255,255,255,.04);color:var(--text);font:inherit;font-size:12px;text-align:left}
   .ip-grid button.on{background:var(--accent-soft);border-color:var(--accent-line);color:#fff;font-weight:600}
@@ -949,6 +950,7 @@
       <li>🎵 <b>放首歌</b>：选手机里的 mp3，页面自己播放；声音会实时换算成 0–∞ 的频率，直接改变图形形状。</li>
       <li>✨ <b>天籁</b>：随机即兴；「▦ 工作台 → 🎲 换一首 / 🎨 生成风格」按选定风格生成新曲并存入曲库。5 种风格：🌌 极光·空灵 / 🌃 夜色·心动 / 🌈 霓虹·律动 / ⚡ 脉冲·震撼 / 🌀 潮生·律动。曲库不再内置任何预设曲目，只有你自己生成的作品（A4=432Hz）。</li>
       <li>🎤 <b>哼唱</b>：对着麦克风哼旋律（每个音要稳定约 0.2 秒），自动量化成五声音阶配乐；可在「🎛 设置 → 哼唱」里**直接回放**，满意再保存 MIDI。</li>
+      <li>🎻 <b>乐器分类</b>：键盘 / 弹拨 / 拉弦 / 木管 / 铜管 / 敲击六族；曲库可按分类筛选，音色面板也按族分组。换乐器后演奏法会自动跟着变（弦乐长弓连奏、木管长音呼吸、弹拨轮指扫弦、敲击颗粒双音、铜管号角强奏、键盘分解和弦），不绑定固定风格。</li>
       <li>🎹 <b>音色</b>：八音盒 / 电子琴 / 电钢琴 / 长笛 / 钟琴 / 手碟 / 马林巴 / 单簧管 / 电古筝 / 电琵琶 / 编钟 / 小提琴 / 竖琴 / 短笛 / 合成器。每首曲的乐器数按梯次出现：3 件合奏最常见，其次 4 件、5 件，再少一点是二重奏，独奏最少。</li>
       <li>🎛 <b>设置面板</b>：点右下角 🎨 打开三级菜单——音源 / 音色 / 外观 / 创作（含哼唱、录音、曲库）。</li>
       <li>▦ <b>工作台</b>：创作（换一首 / 生成风格 / 风格微调 / 曲库）、玩法（音游 / 冥想 / 简谱演奏 / 键盘 / 盲听对比）、外观与设置，以及独立播放的脑波。</li>
@@ -2498,6 +2500,74 @@
   /* 曲库不再内置预设曲目：所有曲目都由用户生成（天籁 / 生成风格 / 冥想） */
   var OLD_PRESET_SEEDS = [20260501, 88112233, 710001, 710002, 710003, 710004, 710005, 710006, 710007, 710008, 710009, 710010, 710011, 710012, 710013, 710014, 710015];
 
+  /* ===== 乐器分类（音色家族）：分库分组、专属风格、独奏/合奏配器都按它走 ===== */
+  var INST_CATS = [
+    { id: 'keys', name: '键盘', icon: '🎹', insts: ['piano', 'ep', 'synth'] },
+    { id: 'pluck', name: '弹拨', icon: '🪕', insts: ['guzheng', 'pipa', 'harp', 'guitar', 'bass', 'lyre', 'flowzither'] },
+    { id: 'bow', name: '拉弦', icon: '🎻', insts: ['violin'] },
+    { id: 'wood', name: '木管', icon: '🪈', insts: ['flute', 'clarinet', 'piccolo', 'recorder', 'panflute', 'sax'] },
+    { id: 'brass', name: '铜管', icon: '🎺', insts: ['trumpet'] },
+    { id: 'struck', name: '敲击', icon: '🔔', insts: ['marimba', 'bell', 'bianzhong', 'handpan', 'musicbox'] }
+  ];
+  var INST_CAT_MAP = {};
+  INST_CATS.forEach(function (c) { c.insts.forEach(function (i) { INST_CAT_MAP[i] = c.id; }); });
+  function instCat(id) { return INST_CAT_MAP[id] || 'keys'; }
+  function instCatName(id) { for (var i = 0; i < INST_CATS.length; i++) if (INST_CATS[i].id === id) return INST_CATS[i].name; return ''; }
+  function instCatIcon(id) { for (var i = 0; i < INST_CATS.length; i++) if (INST_CATS[i].id === id) return INST_CATS[i].icon; return '🎵'; }
+
+  /* ===== 演奏法（idiom）：同一风格里，不同乐器要"像它自己" =====
+     legato=连奏倾向 wave=揉/颤 grace=装饰音密度 dyad=双音/和弦感 dens=碎片过滤强度 */
+  var INST_IDIOM = {
+    bow:    { name: '长弓连奏', legato: 1.35, wave: 1.15, grace: 0.08, denom: 0.6, dyad: 0.05, trem: 0.3 },
+    wood:   { name: '长音吐音', legato: 1.25, wave: 0.55, grace: 0.12, denom: 0.6, dyad: 0.03, trem: 0.25 },
+    pluck:  { name: '轮指扫弦', legato: 0.62, wave: 0.28, grace: 0.30, denom: 0.5, dyad: 0.06, trem: 0.7 },
+    struck: { name: '颗粒敲击', legato: 0.42, wave: 0.14, grace: 0.12, denom: 0.5, dyad: 0.22, trem: 0.4 },
+    keys:   { name: '分解和弦', legato: 1.00, wave: 0.22, grace: 0.10, denom: 0.5, dyad: 0.10, trem: 0.1 },
+    brass:  { name: '号角强奏', legato: 0.95, wave: 0.90, grace: 0.05, denom: 0.7, dyad: 0.20, trem: 0.2 }
+  };
+  function idiomOf(inst) { return INST_IDIOM[instCat(inst)] || INST_IDIOM.keys; }
+  /* 按乐器习性改写旋律：连奏/呼吸/装饰音/双音/颗粒感 */
+  function idiomShape(piece, instId, rnd) {
+    var fam = instCat(instId), im = INST_IDIOM[fam] || INST_IDIOM.keys;
+    var mel = (piece.melody || []).slice();
+    if (!mel.length) return piece;
+    mel.sort(function (a, b) { return a.t - b.t; });
+    var out = [];
+    for (var i = 0; i < mel.length; i++) {
+      var n = mel[i];
+      if (out.length) {
+        var prev = out[out.length - 1];
+        var gap = n.t - prev.t;
+        /* 木管/弦乐：去掉太密的碎音，让长音有呼吸 */
+        if ((fam === 'wood' || fam === 'bow') && gap < 0.26 && rnd() < im.denom) continue;
+        /* 铜管：非强拍的碎音去掉，留长音和号角式强拍 */
+        if (fam === 'brass' && gap < 0.4 && rnd() < im.denom) continue;
+        /* 弹拨/敲击：允许密，但不要连成一片 */
+        if ((fam === 'pluck' || fam === 'struck') && gap < 0.1 && rnd() < 0.5) continue;
+      }
+      out.push(n);
+      if ((fam === 'pluck' || fam === 'struck') && rnd() < im.grace) {
+        out.push({ t: n.t + 0.07, midi: n.midi + (rnd() < 0.5 ? 2 : -1), vel: n.vel * 0.42 });
+      }
+      if (rnd() < im.dyad) out.push({ t: n.t, midi: n.midi - (rnd() < 0.5 ? 7 : 12), vel: n.vel * 0.55 });
+    }
+    piece.melody = out;
+    piece.legato = Math.max(0, Math.min(1.6, (piece.legato || 0) * im.legato));
+    piece.wave = (piece.wave == null ? 0.4 : piece.wave) * im.wave;
+    piece.idiom = im.name;
+    piece.instFamily = fam;
+    /* 伴奏层也跟着乐器走：管乐/弦乐少碎音，弹拨/敲击保留琶音 */
+    if (piece.arp && piece.arp.length) {
+      if (fam === 'wood' || fam === 'brass' || fam === 'bow') {
+        piece.arp = piece.arp.filter(function (a) { return a.perc || rnd() < 0.55; });
+      }
+    }
+    if (piece.sparkles && piece.sparkles.length && (fam === 'wood' || fam === 'brass')) {
+      piece.sparkles = piece.sparkles.filter(function () { return rnd() < 0.72; });
+    }
+    return piece;
+  }
+
   var STYLES = [
     { id: 'aurora', name: '极光 · 空灵', icon: '🌌', mood: '空灵', bpm: 162, bpmRange: [152, 170], scale: 'penta', drums: 'soft', wet: 0.78, octave: 24, bright: true, school: 'debussy', soloChance: 0.05, ensRange: [4, 5], introBeats: 8, introTex: 0, altScales: ['dorian', 'minorPenta'], velScale: 0.95, liveliness: 1.92, gain: 2.4, arpChance: 0.5, sparkle: 2.2, legato: 1.05, wave: 0.4, waveCycles: 3, swing: 0.06, groove: 0.6, percLayer: 1, pats: [[0, 1, 2, 3, 4, 5, 6], [0, 0.5, 1.5, 2, 3, 4, 4.5, 5.5, 6], [0, 1.5, 2, 3, 3.5, 4.5, 5, 6]], motifs: ['clair','gymnopedie','gnossienne','arabesque','reverie','laFille','voiles','jardins','cathedrale','ravelPavane','jeuxDEau','maMere','miroirs','valseRavel','sakura','furusato','akatombo','kojo','mujige','fisherboat','erquan','moonPalace','highMountain','lull','drift','hover','chime','bells','aquarium','elephant','real_albeniz_0','real_albeniz_5','real_bach_10','real_bach_15','real_beethoven_20','real_beethoven_25','real_beethoven_30','real_burgmueller_35','real_burgmueller_40','real_chopin_45','mdl_004','mdl_022','mdl_034','mdl_046','mdl_058','mdl_068','mdl_080','mdl_094','mdl_108','mdl_124','mdl_135','mdl_152','nn_000','nn_007','nn_014','nn_021','nn_028','nn_035','nn_042','nn_049','nn_056','nn_063','nn_070','nn_077'], instPool: ['flute', 'harp', 'ep', 'piano', 'clarinet', 'violin', 'marimba', 'bell', 'musicbox', 'guzheng', 'panflute', 'recorder', 'handpan', 'synth', 'bianzhong'],
       desc: '极光与霞光。空灵通透的多层合奏：主奏 + 和声 + 琶音 + 打击，句子舒展、留白仍在。',
@@ -2518,7 +2588,8 @@
     { id: 'grow',   name: '潮生 · 律动', icon: '🌀', mood: '律动', bpm: 136, bpmRange: [124, 150], scale: 'major', drums: 'groove', wet: 0.42, octave: 24, bright: true, evolving: true, school: 'reich', soloChance: 0.05, ensRange: [4, 5], introBeats: 4, introTex: 1, altScales: ['penta', 'dorian'], velScale: 0.92, liveliness: 1.55, gain: 1.15, arpChance: 0.62, sparkle: 1.3, groove: 0.9, percLayer: 1, wave: 0.9, waveCycles: 4, swing: 0.05, legato: 1.0, pats: [[0, 1, 1.5, 2, 2.5, 3, 4, 5], [0, 0.5, 1, 2, 2.5, 3.5, 4, 5, 5.5, 6], [0, 0.75, 1.5, 2.25, 3, 3.75, 4.5, 5.25]], motifs: ['round','wave','rise','springRiver','jasmine','irish','plum','kalinka','troika','korobeiniki','volga','czardas','santaLucia','funiculi','bellaCiao','ohSusanna','campTown','redRiver','homeRange','skyBoat','irishWasherwoman','swallowtail','planxty','danny','auldLang','kangding','mujige','gada','alamuhan','colorfulClouds','fisherboat','goldenSnake','purpleBamboo','riverWater','yangguan','real_burgmueller_40','real_chopin_45','real_chopin_50','real_chopin_55','real_chopin_60','real_chopin_65','real_chopin_70','real_chopin_75','real_christmas_80','real_clementi_85','mdl_088','mdl_107','mdl_122','mdl_134','mdl_148','mdl_165','mdl_174','mdl_184','mdl_194','mdl_209','mdl_217','mdl_229','nn_048','nn_055','nn_062','nn_069','nn_076','nn_083','nn_090','nn_097','nn_104','nn_111','nn_118','nn_125'], instPool: ['marimba', 'bell', 'harp', 'guzheng', 'pipa', 'flute', 'piano', 'musicbox'],
       desc: '潮起潮落。马林巴与钟琴，循环渐层生长。',
       visual: { hex: '#36f1a1', hue: 0.42 },
-      game: { insts: ['marimba', 'guzheng', 'harp'], scale: 'major', tip: '大调循环 · 渐层生长' } }
+      game: { insts: ['marimba', 'guzheng', 'harp'], scale: 'major', tip: '大调循环 · 渐层生长' } },
+
   ];
   /* ===== Text-to-Audio 音乐生成 prompt（英文） ===== */
   var SYSTEM_PREFIX = `acoustic chamber instrumental, no vocals, no singing, elegant layered arrangement, 3-5 instruments in clear harmonic layers: lead melody, harmonic pad, colour accents, no percussion, no drums, natural acoustic timbre, high-fidelity studio recording, voice leading, smooth modal harmony, intentional negative space, slow organic dynamic shaping, subtle expression, large diffused hall reverb, wide stereo, harmonic suspension and gentle resolution, music for cymatics resonance visualization, no busy overfilled texture, 60-90 seconds duration`;
@@ -6456,6 +6527,7 @@
     var trsDraw = TRS[Math.floor(rndSel() * TRS.length)];
     var root = opts.root == null ? rootDraw + trsDraw : opts.root;
     var pool = style.instPool || ['flute', 'harp', 'clarinet', 'marimba', 'bell', 'ep', 'piano', 'guzheng', 'handpan', 'musicbox'];
+    var ensPool = style.ensPool || pool;   /* 合奏时优先从本家族的音色里挑 */
     var SUST_SET = { flute: 1, clarinet: 1, violin: 1, panflute: 1, recorder: 1, piccolo: 1, ep: 1, synth: 1 };
     var leadPick = pool[Math.floor(rndSel() * pool.length)];
     if (style.legato && rndSel() < 0.6) {
@@ -6491,6 +6563,7 @@
     var chosen = [lead];
     function pickEns(cands) {
       var order = [], k;
+      for (k = 0; k < ensPool.length; k++) if (cands.indexOf(ensPool[k]) >= 0 && chosen.indexOf(ensPool[k]) < 0 && order.indexOf(ensPool[k]) < 0) order.push(ensPool[k]);
       for (k = 0; k < pool.length; k++) if (cands.indexOf(pool[k]) >= 0 && chosen.indexOf(pool[k]) < 0 && order.indexOf(pool[k]) < 0) order.push(pool[k]);
       for (k = 0; k < cands.length; k++) if (chosen.indexOf(cands[k]) < 0 && order.indexOf(cands[k]) < 0) order.push(cands[k]);
       if (!order.length) return chosen[0];
@@ -6533,7 +6606,7 @@
       if ((ev.sparkles || []).length && !evMap.spark) evMap.spark = evReuse(['pad', 'arp']);
       if (evHasPerc && !evMap.perc) evMap.perc = evReuse(['pad', 'arp']);
       var evSolo = ensN <= 1;
-      return {
+      var evRet = {
         id: 't' + seed.toString(36) + '-' + style.id,
         tuning: 'A4=432Hz', tag: '天籁', engine: 'piece432',
         mode: evSolo ? 'solo' : (ensN === 2 ? 'duo' : 'ensemble'),
@@ -6552,6 +6625,7 @@
         arp: evSolo ? [] : evArp, counter: evSolo ? [] : ev.counter,
         motifNames: ev.motifNames, motifKeys: ev.motifKeys || []
       };
+      return idiomShape(evRet, inst, rnd);
     }
     var octJit = rndSel() < 0.4 ? (rndSel() < 0.5 ? 12 : -12) : 0;
     var OCT = Math.max(12, Math.min(36, (OCT || 24) + octJit));
@@ -6677,7 +6751,7 @@
           for (var it2 = 0; it2 < 8; it2 += 2) {
             arp.push({ t: base + it2, midi: chord[it2 % 3] + 12, vel: it2 % 4 ? 0.08 : 0.12 });
           }
-        } else if (introTex === 3 && mode === 'ensemble') {
+        } else if (introTex === 3 && mode === 'ensemble' && style.drums !== 'none') {
           drums.push({ kind: 'kick', t: base, vel: 0.3 }, { kind: 'kick', t: base + 4, vel: 0.22 });
           drums.push({ kind: 'hat', t: base + 2, vel: 0.06 });
         }
@@ -6777,13 +6851,13 @@
       }
 
       /* 层 6：轻柔打击（仅全编制、中段后，前奏与收尾都没有） */
-      if (mode === 'duo' && layer >= 1 && !isIntro && !isOutro) {
+      if (mode === 'duo' && layer >= 1 && !isIntro && !isOutro && style.drums !== 'none') {
         drums.push({ kind: 'hat', t: base + 2, vel: 0.05 * env }, { kind: 'hat', t: base + 6, vel: 0.05 * env });
       }
-      if (mode === 'ensemble' && layer === 1 && !isIntro && !isOutro) {
+      if (mode === 'ensemble' && layer === 1 && !isIntro && !isOutro && style.drums !== 'none') {
         drums.push({ kind: 'hat', t: base + 2, vel: 0.06 * env }, { kind: 'hat', t: base + 6, vel: 0.06 * env });
       }
-      if (mode === 'ensemble' && layer >= 2 && !isIntro && !isOutro && variant !== 3) {
+      if (mode === 'ensemble' && layer >= 2 && !isIntro && !isOutro && variant !== 3 && style.drums !== 'none') {
         if (style.drums === 'epic') {
           [0, 4].forEach(function (bt) { drums.push({ kind: 'kick', t: base + bt, vel: 0.45 * env }); });
           drums.push({ kind: 'hat', t: base + 2, vel: 0.08 * env }, { kind: 'hat', t: base + 6, vel: 0.07 * env });
@@ -6931,12 +7005,28 @@
     if (counter.length && !layerInst.counter) layerInst.counter = reuseInst(['pad', 'arp', 'spark']);
     if (hasPercNotes && !layerInst.perc) layerInst.perc = reuseInst(['pad', 'arp']);
     if (ensN === 1) {
-      chords.length = 0; drums.length = 0; sparkles.length = 0; counter.length = 0;
-      arp.length = 0; layerInst = {};
+      var soloFam = instCat(inst);
+      if (soloFam === 'pluck' || soloFam === 'struck' || soloFam === 'keys') {
+        /* 弹拨/敲击/键盘独奏：保留"自己伴奏自己"的分解和弦织体 */
+        var soloArp = arp.slice();
+        if (soloArp.length < 8) {
+          chords.forEach(function (ce) {
+            for (var ai3 = 0; ai3 < 4; ai3++) {
+              soloArp.push({ t: ce.t + ai3 * 0.25, midi: ce.midis[ai3 % ce.midis.length] + 12, vel: 0.10 + ai3 * 0.012 });
+            }
+          });
+        }
+        arp = soloArp;
+        layerInst = { arp: inst, pad: inst };
+        chords.length = 0; drums.length = 0; sparkles.length = 0; counter.length = 0;
+      } else {
+        chords.length = 0; drums.length = 0; sparkles.length = 0; counter.length = 0;
+        arp.length = 0; layerInst = {};
+      }
     } else if (ensN === 2) {
       drums = drums.filter(function (d) { return d.kind === 'hat'; });
     }
-    return {
+    var ret = {
       id: 't' + seed.toString(36) + '-' + style.id,
       tuning: 'A4=432Hz', tag: '天籁', engine: 'piece432',
       mode: mode, arpInst: mode === 'solo' ? inst : (layerInst.arp || padInst), counterInst: layerInst.counter || inst, sparkInst: layerInst.spark || padInst,
@@ -6951,6 +7041,7 @@
       chordInst: layerInst.pad || chordBedInst || 'harp',
       wet: style.wet, melody: melody, chords: chords, drums: drums, sparkles: sparkles, bassline: bassline, arp: arp, counter: counter
     };
+    return idiomShape(ret, inst, rnd);
   }
 
   /* ===== 自适应学习：偏好权重 + 动机权重，随使用自我迭代 ===== */
@@ -7137,7 +7228,7 @@
   try {
     window.__czMusic = {
       MOTIFS: MOTIFS, MOTIF_META: MOTIF_META, MOTIF_FAMILIES: MOTIF_FAMILIES,
-      STYLES: STYLES, SCALES: SCALES, composePiece: composePiece, composeEvolving: composeEvolving,
+      STYLES: STYLES, SCALES: SCALES, INST_CATS: INST_CATS, INST_IDIOM: INST_IDIOM, instCat: instCat, idiomOf: idiomOf, composePiece: composePiece, composeEvolving: composeEvolving,
       motifName: motifName, motifFamily: motifFamily,
       saveLibraryPiece: saveLibraryPiece, pieceFromSaved: pieceFromSaved, renderLibrary: renderLibrary,
       getLibrary: function () { return library; },
@@ -8254,7 +8345,7 @@
       id: piece.id, name: piece.name, styleId: piece.styleId, bpm: piece.bpm,
       root: piece.root, scaleName: piece.scaleName, instrument: piece.instrument,
       seed: piece.seed, created: piece.created, bars: piece.bars, engine: piece.engine || '', searched: !!piece.searched,
-      motifNames: piece.motifNames || [], motifKeys: piece.motifKeys || [],
+      cat: instCat(piece.instrument), idiom: piece.idiom || '', motifNames: piece.motifNames || [], motifKeys: piece.motifKeys || [],
       tuning: piece.tuning || (piece.medFreq ? '' : 'A4=432Hz'), tag: piece.tag || (piece.medFreq ? '冥想' : '')
     });
     library = library.slice(0, 60);
@@ -8295,7 +8386,11 @@
     var box = $('libFilters');
     if (!box) return;
     box.innerHTML = '';
-    var all = [{ id: 'all', name: '全部', icon: '♪' }, { id: 'med', name: '冥想', icon: '🧘' }, { id: 'preset', name: '精选', icon: '⭐' }, { id: 'trash', name: '回收站', icon: '🗑️' }].concat(STYLES);
+    var cats = INST_CATS.map(function (c) { return { id: 'cat:' + c.id, name: c.name, icon: c.icon }; });
+    var all = [{ id: 'all', name: '全部', icon: '♪' }, { id: 'med', name: '冥想', icon: '🧘' }, { id: 'preset', name: '精选', icon: '⭐' }]
+      .concat(cats)
+      .concat([{ id: 'trash', name: '回收站', icon: '🗑️' }])
+      .concat(STYLES);
     all.forEach(function (st) {
       var b = document.createElement('button');
       b.className = 'lib-btn' + (libFilter === st.id ? ' primary' : '');
@@ -8373,6 +8468,7 @@
       if (libFilter === 'med') return !!(it.medFreq || it.medClass);
       if (it.medFreq || it.medClass) return false;
       if (libFilter === 'preset') return !!it.preset;
+      if (libFilter.indexOf('cat:') === 0) return instCat(it.instrument) === libFilter.slice(4);
       if (libFilter !== 'all' && it.styleId !== libFilter) return false;
       if (!q) return true;
       return (it.name + ' ' + styleById(it.styleId).name + ' ' + styleById(it.styleId).id).toLowerCase().indexOf(q) >= 0;
@@ -8389,7 +8485,7 @@
       var t = document.createElement('div');
       t.className = 't';
       t.innerHTML = '<div class="nm">' + (it.preset ? '⭐ ' : '') + esc(it.name) + '</div>' +
-        '<div class="meta">' + st.icon + ' ' + st.name + ' · ' + it.bpm + ' BPM · ' + (it.medFreq ? ('疗愈 ' + it.medFreq + 'Hz') : 'A4=432Hz') + ' · ' + (it.tag === '冥想' ? '冥想 · ' : '') + (it.motifNames && it.motifNames.length ? ('灵感 ' + it.motifNames.join('×') + ' · ') : '') + fmtDate(it.created) + '</div>';
+        '<div class="meta">' + instCatIcon(instCat(it.instrument)) + ' ' + instCatName(instCat(it.instrument)) + ' · ' + instName(it.instrument) + (it.idiom ? ' · ' + it.idiom : '') + ' · ' + st.icon + ' ' + st.name + ' · ' + it.bpm + ' BPM · ' + (it.medFreq ? ('疗愈 ' + it.medFreq + 'Hz') : 'A4=432Hz') + ' · ' + (it.tag === '冥想' ? '冥想 · ' : '') + (it.motifNames && it.motifNames.length ? ('灵感 ' + it.motifNames.join('×') + ' · ') : '') + fmtDate(it.created) + '</div>';
       var play = document.createElement('button');
       play.className = 'lib-btn primary';
       play.textContent = '▶';
@@ -9970,6 +10066,9 @@
     { id: 'flowzither', name: '🐉 流筝' },
     { id: 'recorder', name: '🪈 竖笛' },
     { id: 'panflute', name: '🪈 排箫' },
+    { id: 'violin', name: '🎻 小提琴' },
+    { id: 'sax', name: '🎷 萨克斯' },
+    { id: 'trumpet', name: '🎺 小号' },
     { id: 'synth', name: '🌌 合成器' }
   ];
   function markInstBtns(id) {
@@ -10420,19 +10519,33 @@
     }
     function renderGrid() {
       grid.innerHTML = '';
-      INSTRUMENTS.forEach(function (ins) {
+      function addInst(ins) {
         var b = document.createElement('button');
         b.textContent = ins.name;
         b.className = (state.instrument === ins.id) ? 'on' : '';
         b.addEventListener('click', function () {
-          state.instrument = ins.id;
-          if (typeof orig !== 'undefined' && orig.on) orig.inst = ins.id;
+          if (typeof selectInstrument === 'function') selectInstrument(ins.id);
+          else {
+            state.instrument = ins.id;
+            if (typeof orig !== 'undefined' && orig.on) orig.inst = ins.id;
+          }
           syncBtn(); renderGrid();
           toast('🎹 已换成 ' + ins.name, 1500);
           setTimeout(function () { pnl.hidden = true; }, 160);
         });
         grid.appendChild(b);
+      }
+      INST_CATS.forEach(function (cat) {
+        var sec = document.createElement('div');
+        sec.className = 'ip-sec';
+        sec.textContent = cat.icon + ' ' + cat.name;
+        grid.appendChild(sec);
+        cat.insts.forEach(function (id) {
+          for (var i = 0; i < INSTRUMENTS.length; i++) if (INSTRUMENTS[i].id === id) { addInst(INSTRUMENTS[i]); return; }
+        });
       });
+      /* 兜底：没归类的音色也列出来 */
+      INSTRUMENTS.forEach(function (ins) { if (!INST_CAT_MAP[ins.id]) addInst(ins); });
     }
     btn.addEventListener('click', function () {
       renderGrid();
