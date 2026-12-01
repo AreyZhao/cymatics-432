@@ -6938,6 +6938,7 @@
     var targetSec = 78 + Math.floor(rnd() * 30);
     var introBeats = style.introBeats || 0;        // 前奏拍数（0 = 直接进入）
     var introSections = Math.ceil(introBeats / 8);
+    introSections = Math.max(1, introSections + Math.floor(rnd() * 3) - 1);   /* 前奏长短随曲浮动 */
     var bodyBars = Math.max(12, Math.min(40, Math.round(targetSec / secPerBar)));
     bodyBars += bodyBars % 2;
     var totalBars = bodyBars + introSections * 2;
@@ -6961,6 +6962,9 @@
     }
     var INTENS = [0.62, 0.84, 1.0, 0.74];
     var motifPool = (style.motifs || ['arch', 'wave', 'lilt', 'classical']).slice();
+    /* 全库随机补 26 条：每首抽到的主题素材都不同，不再只在风格那几首里转 */
+    var ALL_MOTIF_KEYS = Object.keys(MOTIFS);
+    for (var mpx = 0; mpx < 26; mpx++) motifPool.push(ALL_MOTIF_KEYS[Math.floor(rnd() * ALL_MOTIF_KEYS.length)]);
     var pair, mCKey;
     if (opts.motifKeys && opts.motifKeys.length >= 2 && MOTIFS[opts.motifKeys[0]] && MOTIFS[opts.motifKeys[1]]) {
       pair = [opts.motifKeys[0], opts.motifKeys[1]];
@@ -6971,9 +6975,28 @@
       mCKey = motifPool[Math.floor(rnd() * motifPool.length)];
       if (mCKey === pair[0] || mCKey === pair[1]) mCKey = randomMotifKey(rnd);
     }
-    var mA = MOTIFS[pair[0]] || MOTIFS.arch;
-    var mB = MOTIFS[pair[1]] || MOTIFS.wave;
-    var mC = MOTIFS[mCKey] || mB;
+    function varyMotif(src, rnd2) {
+      var line = [], i2;
+      for (i2 = 0; i2 < src.length; i2++) line.push([src[i2][0], src[i2][1]]);
+      var opT = rnd2();
+      if (opT < 0.30 && line.length > 2) {          /* 整体移位一个级进 */
+        var sh = rnd2() < 0.5 ? 1 : -1;
+        for (i2 = 0; i2 < line.length; i2++) line[i2][1] += sh;
+      } else if (opT < 0.48 && line.length > 4) {   /* 抽掉一个中段音 */
+        var de = 1 + Math.floor(rnd2() * (line.length - 2));
+        line.splice(de, 1);
+      } else if (opT < 0.62 && line.length > 3) {   /* 改成从第二音起句（换起音） */
+        line.push([line[0][0] + 0.5, line.shift()[1]]);
+      }
+      if (rnd2() < 0.22 && line.length > 3) {       /* 偶尔倒影起段 */
+        var half = Math.floor(line.length / 2);
+        for (i2 = 0; i2 < half; i2++) line[i2][1] = -line[i2][1];
+      }
+      return line;
+    }
+    var mA = varyMotif(MOTIFS[pair[0]] || MOTIFS.arch, rnd);
+    var mB = varyMotif(MOTIFS[pair[1]] || MOTIFS.wave, rnd);
+    var mC = varyMotif(MOTIFS[mCKey] || mB, rnd);
     var prevEndDeg = null;
     var DOUBLE_POOL = ['violin', 'clarinet', 'flute', 'panflute'];
     var doubleInst = style.legato ? DOUBLE_POOL[Math.floor(rndSel() * DOUBLE_POOL.length)] : null;
@@ -7073,12 +7096,12 @@
           }
           var mline, invert = false, seq = 0, octShift = 0;
           if (role === 'A') { mline = mA; }
-          else if (role === 'A1') { mline = mA; invert = true; }
-          else if (role === 'A2') { mline = mA; octShift = rnd() < 0.55 ? 12 : 0; seq = 1; }
+          else if (role === 'A1') { mline = mA; invert = rnd() < 0.68; }
+          else if (role === 'A2') { mline = mA; octShift = rnd() < 0.42 ? 12 : 0; seq = rnd() < 0.5 ? 1 : 0; }
           else if (role === 'A3') { mline = mA; seq = -1; }
           else if (role === 'B') { mline = mB; }
-          else if (role === 'B1') { mline = mB; invert = true; octShift = rnd() < 0.35 ? -12 : 0; }
-          else if (role === 'B2') { mline = mB; octShift = rnd() < 0.5 ? 12 : 0; seq = 1; }
+          else if (role === 'B1') { mline = mB; invert = rnd() < 0.6; octShift = rnd() < 0.35 ? -12 : 0; }
+          else if (role === 'B2') { mline = mB; octShift = rnd() < 0.5 ? 12 : 0; seq = rnd() < 0.5 ? 1 : 0; }
           else if (role === 'C') { mline = mC; }
           else { mline = mA.slice(Math.max(0, mA.length - 6)); }
           var degW = deg + seq;
