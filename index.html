@@ -722,6 +722,7 @@
       <button data-wb="help">? 说明</button>
       <button id="wbMode">切换到完整界面</button>
     </div>
+    <div id="wbBuild" style="margin-top:8px;text-align:center;font-size:10px;color:var(--muted)">版本 20261202-0220</div>
   </div>
 </div>
 <div id="twPanel" hidden>
@@ -6929,8 +6930,17 @@
     var LIVE = (style.liveliness || 1) * (0.8 + rndSel() * 0.5);
     var school = SCHOOLS[style.school] || SCHOOLS.mozart;
     var prog = school.prog[Math.floor(rnd() * school.prog.length)];
+    if (prog && prog.length > 2 && rnd() < 0.32) {
+      var rot = 1 + Math.floor(rnd() * (prog.length - 1));
+      prog = prog.slice(rot).concat(prog.slice(0, rot));   /* 和声循环换个起点 */
+    }
     var patPool = style.pats || school.pats;
-    var pat = patPool[Math.floor(rnd() * patPool.length)];
+    var pat = patPool[Math.floor(rnd() * patPool.length)].slice();
+    if (pat.length > 3 && rnd() < 0.30) {
+      var pj = 1 + Math.floor(rnd() * (pat.length - 2));
+      pat[pj] = Math.max(0, pat[pj] + (rnd() < 0.5 ? -0.25 : 0.25));
+      pat.sort(function (a2, b2) { return a2 - b2; });
+    }
     var contour = CONTOURS[Math.floor(rnd() * CONTOURS.length)];
 
     /* ===== 结构：按风格定制前奏长度 → 主题进入 → 逐层叠加 → 渐弱收尾 ===== */
@@ -6998,6 +7008,7 @@
     var mB = varyMotif(MOTIFS[pair[1]] || MOTIFS.wave, rnd);
     var mC = varyMotif(MOTIFS[mCKey] || mB, rnd);
     var prevEndDeg = null;
+    var MEL_DISP = rnd() < 0.30 ? (rnd() < 0.5 ? 0.25 : 0.5) * (rnd() < 0.5 ? 1 : -1) : 0;
     var DOUBLE_POOL = ['violin', 'clarinet', 'flute', 'panflute'];
     var doubleInst = style.legato ? DOUBLE_POOL[Math.floor(rndSel() * DOUBLE_POOL.length)] : null;
     var chordBedInst = style.legato ? (style.mood === '震撼' ? 'clarinet' : 'violin') : null;
@@ -7025,7 +7036,7 @@
       if (!(variant === 3 && phrase > 1 && rnd() < 0.35)) {
         chords.push({
           t: base,
-          midis: [chord[0] + 12, chord[2] + 12, root + sus4 + 12],
+          midis: (rnd() < 0.35 ? [chord[2] + 12, chord[0] + 12, root + sus4 + 12] : [chord[0] + 12, chord[2] + 12, root + sus4 + 12]),
           vel: 0.52 * env * (0.85 + 0.15 * inten)
         });
         var nd = harmony[(ci + 1) % sections];
@@ -7123,7 +7134,7 @@
             while (degW < deg - 7) degW += sl;
             var midiM = root + scale[((degW % sl) + sl) % sl] + 12 * Math.floor(degW / sl) + OCT + octShift;
             var velM = (0.5 + (strong ? 0.14 : 0) + rnd() * 0.08) * env * inten * (0.92 + rnd() * 0.16);
-            var whenM = base + mpos + (rnd() - 0.5) * 0.02;
+            var whenM = base + mpos + MEL_DISP + (rnd() - 0.5) * 0.02;
             /* 前半句（疑问）停在 2 度或 5 度，末句落主音，形成标准呼应 */
             var isLastNote = (mi2 === mline.length - 1);
             if (isLastNote && role !== 'cad') {
@@ -7151,10 +7162,15 @@
       if (!isIntro && !isOutro && layer >= 1 && (variant !== 3 || layer === 2)) {
         if (school.alberti) {
           var alb = [chord[0], chord[1], chord[2], chord[1]];
-          for (var ab = 0; ab < 8; ab++) arp.push({ t: base + ab, midi: alb[ab % 4], vel: (ab % 2 ? 0.08 : 0.12) * env });
+          if (rnd() < 0.5) alb = [chord[0], chord[2], chord[1], chord[2]];   /* 两种分解型 */
+          if (rnd() < 0.35) alb = alb.slice(1).concat(alb[0]);
+          var acc = rnd() < 0.5 ? 1 : 0;                                     /* 重音落在 1 或 2 */
+          for (var ab = 0; ab < 8; ab++) arp.push({ t: base + ab, midi: alb[ab % 4], vel: ((ab + acc) % 2 ? 0.08 : 0.12) * env });
         } else if (!school.counter) {
           var balb = [chord[0], chord[2], chord[1]];
-          for (var ba = 0; ba < 8; ba += 2) arp.push({ t: base + ba, midi: balb[ba % 3] + 12, vel: 0.09 * env });
+          if (rnd() < 0.4) balb = [chord[0], chord[1], chord[2]];
+          var step2 = rnd() < 0.35 ? 12 : 0;
+          for (var ba = 0; ba < 8; ba += 2) arp.push({ t: base + ba, midi: balb[ba % 3] + 12 + step2, vel: 0.09 * env });
         }
         if (school.counter && (variant === 1 || variant === 2)) {
           for (var cpi = 0; cpi < pat.length; cpi += 2) {
