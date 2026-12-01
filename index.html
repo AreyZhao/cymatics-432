@@ -1558,11 +1558,12 @@
         master = ctx.createGain();
         master.gain.value = 0.55;
         comp = ctx.createDynamicsCompressor();
-        comp.threshold.value = -26;
-        comp.knee.value = 30;
-        comp.ratio.value = 10;
-        comp.attack.value = 0.006;
-        comp.release.value = 0.3;
+        /* 温和限幅：原来 ratio 10 / 阈值 -26 太狠，滑音叠几个音就把后面全压瘪（听感变干） */
+        comp.threshold.value = -14;
+        comp.knee.value = 24;
+        comp.ratio.value = 3.5;
+        comp.attack.value = 0.012;
+        comp.release.value = 0.25;
         var shelf = ctx.createBiquadFilter();
         shelf.type = 'highshelf';
         shelf.frequency.value = 5200;
@@ -1759,7 +1760,12 @@
         return fetch(z.data).then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
           return c.decodeAudioData(ab);
         }).then(function (buf) {
-          return { buf: buf, hz: z.hz, midi: z.midi };
+          /* 量一下这个音区的响度：滑音跨音区时音量不会忽大忽小 */
+          var ch = buf.getChannelData(0), n2 = Math.min(ch.length, Math.floor(buf.sampleRate * 0.4));
+          var sum = 0;
+          for (var i2 = 0; i2 < n2; i2 += 4) sum += ch[i2] * ch[i2];
+          var rms = Math.sqrt(sum / Math.max(1, n2 / 4)) || 0.05;
+          return { buf: buf, hz: z.hz, midi: z.midi, comp: Math.max(0.4, Math.min(3.2, 0.14 / rms)) };
         }).catch(function () { return null; });
       });
       Promise.all(jobs).then(function (list) {
@@ -1823,7 +1829,7 @@
       if (!isFinite(vel)) vel = 0.8;
       var v = Math.max(0.2, Math.min(1, vel));
       var boost = { bass: 3.4, guzheng: 2.6, pipa: 2.6, harp: 1.9, bell: 2.0, guitar: 1.7, piano: 1.5, ep: 1.6, violin: 1.5, flute: 1.3, clarinet: 1.4, panflute: 1.3 }[inst] || 1.6;
-      var trim = 1.7 * boost;
+      var trim = 1.7 * boost * (sm.comp || 1);
       var nat = sm.buf.duration / rate;
       var want = holdDur || 0;
       var dur = short ? Math.min(0.5, nat * 0.6) : Math.min(2.6, nat);
@@ -2481,6 +2487,8 @@
       master: function () { ensure(); return master; },
       note: note, kick: kick, hat: hat, bass: bass, pad: pad,
       getSamples: function (inst) { return sampleCache[inst] || null; },
+      debug: function () { return { voices: voiceCount, verbWet: verbWet ? verbWet.gain.value : null, master: master ? master.gain.value : null }; },
+      nodes: function () { return { ctx: ctx, master: master, verbWet: verbWet, verbSend: verbSend, comp: comp }; },
       samples: function () { return Object.keys(sampleCache); },
       bankInfo: function () { var o = {}; Object.keys(SAMPLE_BANK).forEach(function (k) { o[k] = SAMPLE_BANK[k].zones.length; }); return o; }
     };
@@ -12328,6 +12336,20 @@
         return it && layer.contains(it) ? it : null;
       }
       function midiOf(it) { return it ? +it.dataset.midi : null; }
+      /* 滑音兜底：手指在两条键之间/略微出界时，按横向最近的键发声，避免滑到一半"没声了" */
+      function nearestZone(e) {
+        var zs = layer.querySelectorAll('.tech-str,.tech-pipe,.tech-key,.tech-pad');
+        var lr = layer.getBoundingClientRect();
+        if (e.clientY < lr.top - lr.height * 0.35 || e.clientY > lr.bottom + lr.height * 0.35) return null;
+        var best = null, bd = 1e9;
+        for (var i = 0; i < zs.length; i++) {
+          var r = zs[i].getBoundingClientRect();
+          var cx = r.left + r.width / 2;
+          var d = Math.abs(e.clientX - cx);
+          if (d < bd) { bd = d; best = zs[i]; }
+        }
+        return best;
+      }
       function later(fn, ms) {
         var myGen = gen;
         var id = setTimeout(function () {
@@ -12415,7 +12437,7 @@
           lastDir = dir;
         }
         lastX = e.clientX; lastY = e.clientY; lastT = now;
-        var it = at(e);
+        var it = at(e) || nearestZone(e);
         if (!it) return;
         var m = midiOf(it);
         if (m != null && m !== ptr.idx) {
