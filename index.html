@@ -2615,6 +2615,14 @@
       }
       if (rnd() < im.dyad) out.push({ t: n.t, midi: n.midi - (rnd() < 0.5 ? 7 : 12), vel: n.vel * 0.55 });
     }
+    /* 技法密度：受风格微调的 techAmt 控制（0=干净单音，0.5=默认，1=很密） */
+    var twAmt = 0.5;
+    try { var _st0 = styleById(piece.styleId); if (_st0 && _st0.techAmt != null) twAmt = _st0.techAmt; } catch (e) {}
+    var tsc = Math.max(0, Math.min(2.2, twAmt * 2));
+    if (tsc <= 0.03) {
+      /* 技法密度拉到 0：干净单音，连基础装饰也去掉 */
+      out.forEach(function (n) { delete n.tech; delete n.to; });
+    }
     /* 弹拨类：把琵琶/古筝的技法写进音符事件里（轮指、推拉、揉弦、扫弦） */
     if (fam === 'pluck') {
       out.sort(function (a, b) { return a.t - b.t; });
@@ -2624,15 +2632,15 @@
         var gapPrev = pi2 > 0 ? nn.t - out[pi2 - 1].t : 9;
         if (gapPrev > 1.2) phr++;
         var beatPos = nn.t % 1;
-        if (hhash(pi2, phr) < 0.05 && !nn.tech) {
+        if (hhash(pi2, phr) < 0.05 * tsc && !nn.tech) {
           nn.tech = 'vib';                       /* 揉弦 */
-        } else if (gapPrev > 1.6 && hhash(pi2, phr + 3) < 0.4) {
+        } else if (gapPrev > 1.6 && hhash(pi2, phr + 3) < 0.4 * tsc) {
           nn.tech = 'roll';                      /* 轮指：只在长音处滚 */
-        } else if (nx && Math.abs(nx.midi - nn.midi) >= 2 && hhash(pi2, phr + 7) < 0.08) {
+        } else if (nx && Math.abs(nx.midi - nn.midi) >= 2 && hhash(pi2, phr + 7) < 0.08 * tsc) {
           nn.tech = 'bend'; nn.to = nx.midi;     /* 推拉/滑音 */
         }
         /* 句头扫弦：加一根低音错开 12ms，形成"扫"的颗粒 */
-        if (gapPrev > 1.4 && hhash(pi2, phr + 11) < 0.5) {
+        if (gapPrev > 1.4 && hhash(pi2, phr + 11) < 0.5 * tsc) {
           out.push({ t: nn.t + 0.012, midi: nn.midi - 7, vel: nn.vel * 0.55, tech: 'strum' });
         }
       }
@@ -2644,11 +2652,11 @@
         var wn = out[wi], wnx = out[wi + 1];
         var wPrev = wi > 0 ? wn.t - out[wi - 1].t : 9;
         var wNext = wnx ? wnx.t - wn.t : 9;
-        if (wNext < 0.32 && hhash(wi, 5) < 0.42) {
+        if (wNext < 0.32 && hhash(wi, 5) < 0.42 * tsc) {
           wn.tech = 'tongue';                       /* 吐音 */
-        } else if (wNext > 1.1 && hhash(wi, 9) < 0.55) {
+        } else if (wNext > 1.1 && hhash(wi, 9) < 0.55 * tsc) {
           wn.tech = 'vib';                          /* 长音颤音 */
-        } else if (wnx && Math.abs(wnx.midi - wn.midi) >= 3 && hhash(wi, 13) < 0.22) {
+        } else if (wnx && Math.abs(wnx.midi - wn.midi) >= 3 && hhash(wi, 13) < 0.22 * tsc) {
           wn.tech = 'slide'; wn.to = wnx.midi;      /* 滑音 */
         }
       }
@@ -5672,7 +5680,7 @@
     toast('🎼 风格：' + st.icon + ' ' + st.name, 2000);
   }
   /* ===== 风格微调：把生成参数暴露出来，用户可自行调 ===== */
-  var TWEAK_KEYS = ['bpm', 'liveliness', 'groove', 'arpChance', 'legato', 'swing', 'wave', 'waveCycles', 'percLayer', 'velScale'];
+  var TWEAK_KEYS = ['bpm', 'liveliness', 'groove', 'arpChance', 'legato', 'swing', 'wave', 'waveCycles', 'percLayer', 'velScale', 'techAmt'];
   var TWEAK_SPECS = [
     { key: 'bpm', label: '速度 BPM', min: 50, max: 180, step: 1, fmt: function (v) { return Math.round(v) + ' BPM'; },
       hint: '调快：更紧凑、有推动力，但句子会变碎、长音变少；调慢：更舒展，但过慢容易拖沓。' },
@@ -5692,6 +5700,8 @@
       hint: '调大：起伏更频繁、变化快；调小：一条长线条、更平稳。配合「起伏幅度」才有效果。' },
     { key: 'percLayer', label: '打击层', min: 0, max: 1, step: 1, fmt: function (v) { return v >= 1 ? '开' : '关'; },
       hint: '开：有节奏骨架、更律动；关：纯旋律更空灵，适合冥想/疗愈。' },
+    { key: 'techAmt', label: '技法密度（轮指/吐音/揉弦…）', min: 0, max: 1, step: 0.05, 'default': 0.5, fmt: function (v) { return v.toFixed(2); },
+      hint: '调大：轮指、扫弦、吐音、滑音、揉弦更多，手上功夫更明显；过大：技法盖过旋律、显碎；为 0：只有干净的平铺单音。' },
     { key: 'velScale', label: '力度整体', min: 0.7, max: 1.1, step: 0.02, fmt: function (v) { return v.toFixed(2); },
       hint: '调大：整体更响更有冲击；过大：容易削顶发闷；调小：更轻更远，过小会听不清。' }
   ];
@@ -5835,7 +5845,7 @@
     box.innerHTML = '';
     TWEAK_SPECS.forEach(function (sp) {
       var cur = st[sp.key];
-      if (cur == null) cur = sp.min;
+      if (cur == null) cur = (sp['default'] != null ? sp['default'] : sp.min);
       var wrap = document.createElement('div'); wrap.className = 'tw-item';
       var lab = document.createElement('div'); lab.className = 'tw-lab';
       lab.innerHTML = '<span>' + sp.label + '</span><b>' + sp.fmt(cur) + '</b>';
@@ -7147,8 +7157,8 @@
   }
 
   /* ===== 自适应学习：偏好权重 + 动机权重，随使用自我迭代 ===== */
-  var LEARN_KEY = 'cz_learn_v2';
-  var LEARN_DIM = 16;
+  var LEARN_KEY = 'cz_learn_v3';
+  var LEARN_DIM = 24;
   var learn = { n: 0, w: [], motif: {}, stylePref: {}, likes: 0, dislikes: 0, streak: 0, recent: [], lastStyle: null };
   (function initLearn() {
     var raw = null;
@@ -7210,6 +7220,20 @@
     ];
     var st = ['aurora', 'night', 'neon', 'pulse', 'grow'].indexOf(pc.styleId);
     if (st >= 0) f[10 + st] = 1;
+    /* v3 新增：技法密度 / 合奏件数 / 主奏乐器族 —— 乐器写法差别大了，要学进去 */
+    var techN = 0;
+    mel.forEach(function (n) { if (n.tech) techN++; });
+    var insts = 1;
+    if ((pc.chords || []).length) insts++;
+    if ((pc.arp || []).some(function (a) { return !a.perc; })) insts++;
+    if ((pc.sparkles || []).length) insts++;
+    if ((pc.arp || []).some(function (a) { return !!a.perc; })) insts++;
+    if ((pc.counter || []).length) insts++;
+    f.push(Math.min(1, techN / Math.max(1, mel.length) * 3));   /* 16 技法密度 */
+    f.push(Math.min(1, Math.max(0, (insts - 1) / 4)));          /* 17 合奏件数 */
+    var famIdx = -1;
+    try { famIdx = INST_CATS.map(function (c) { return c.id; }).indexOf(instCat(pc.instrument)); } catch (e) {}
+    for (var fi = 0; fi < 6; fi++) f.push(famIdx === fi ? 1 : 0);
     return f;
   }
   function learnPred(f) {
@@ -8195,7 +8219,7 @@
     else if (choice === 'b') abLearn(ab.b, ab.a, false);
     else abLearn(ab.a, ab.b, true);
     var rec = {
-      t: Date.now(), pick: choice,
+      t: Date.now(), g: 3, mode: ab.mode, pick: choice,
       a: { style: ab.a.styleId, bpm: ab.a.bpm, insts: abInstList(ab.a).length, motifs: ab.a.motifKeys || [], feat: featuresOf(ab.a) },
       b: { style: ab.b.styleId, bpm: ab.b.bpm, insts: abInstList(ab.b).length, motifs: ab.b.motifKeys || [], feat: featuresOf(ab.b) }
     };
