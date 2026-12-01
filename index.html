@@ -918,7 +918,7 @@
 
 <div id="lib">
   <div class="lib-panel">
-    <div class="lib-head"><b>曲库</b><span class="lib-note">我的作品 · A4=432Hz</span><button id="libClose" aria-label="关闭">✕</button></div>
+    <div class="lib-head"><b>曲库</b><span class="lib-note">我的作品 · A4=432Hz</span><button id="libExport" style="font-size:11px;padding:4px 6px;margin-left:auto">⤓ 导出</button><button id="libClose" aria-label="关闭">✕</button></div>
     <input id="libSearch" class="lib-search" placeholder="搜索曲名 / 风格…" aria-label="搜索曲目">
     <div class="lib-filters" id="libFilters"></div>
     <div class="lib-list" id="libList"></div>
@@ -9295,6 +9295,14 @@
     editingId = null;
   }
   if ($('libClose')) $('libClose').addEventListener('click', closeLibrary);
+  if ($('libExport')) $('libExport').addEventListener('click', function () {
+    try {
+      if (typeof stopAllAudio === 'function') stopAllAudio();
+    } catch (e) {}
+    var payload = { time: new Date().toISOString(), count: library.length, pieces: library };
+    downloadFile('曲库-' + library.length + '首-' + Date.now() + '.json', new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' }));
+    toast('⤓ 已导出曲库（' + library.length + ' 首），保存到手机的 Download 里', 3000);
+  });
   if ($('lib')) $('lib').addEventListener('click', function (e) { if (e.target === $('lib')) closeLibrary(); });
   if ($('libSearch')) $('libSearch').addEventListener('input', function () { libQuery = this.value; renderLibrary(); });
   if ($('editCancel')) $('editCancel').addEventListener('click', function () {
