@@ -7633,6 +7633,28 @@
     for (var e = 0; e < 4; e++) {
       melody.push({ t: 20 * 4 + e * 4, midi: baseOct + 12, vel: 0.4 + rnd() * 0.08, dur: 1.2 });
     }
+    /* 数据兜底：骨架主题音程可能很大，统一清洗，避免 NaN/越界 */
+    function clean(arr, lo, hi) {
+      var out2 = [];
+      for (var ci = 0; ci < arr.length; ci++) {
+        var n = arr[ci];
+        if (!n || !isFinite(n.midi) || !isFinite(n.t)) continue;
+        n.midi = Math.max(lo, Math.min(hi, Math.round(n.midi)));
+        out2.push(n);
+      }
+      return out2;
+    }
+    melody = clean(melody, 45, 96);
+    chords = chords.filter(function (c) { return c && isFinite(c.t) && (c.midis || []).length; }).map(function (c) {
+      return { t: c.t, midis: c.midis.filter(function (m) { return isFinite(m); }).map(function (m) { return Math.max(33, Math.min(86, Math.round(m))); }), vel: c.vel };
+    });
+    bassline = clean(bassline, 28, 52);
+    arp = clean(arp, 55, 98);
+    sparkles = clean(sparkles, 60, 100);
+    if (melody.length < 40) {
+      if (opts._retry == null) opts._retry = 0;
+      if (opts._retry < 4) { opts._retry++; return composeSkeletonPiece(opts); }
+    }
     melody.sort(function (a, b) { return a.t - b.t; });
     return {
       id: 'k' + seed.toString(36) + '-' + skel.n.slice(0, 8),
