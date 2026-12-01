@@ -892,6 +892,10 @@
       <button id="abNext">↻ 下一组</button>
       <label class="ab-keep"><input id="abKeep" type="checkbox"> 选出的一首存进曲库</label>
     </div>
+    <div class="ab-row2">
+      <button id="abMode">🎼 对比：风格</button>
+      <button id="abArchive">🗂 归档旧数据</button>
+    </div>
     <div class="ab-stats" id="abStats"></div>
     <div class="ab-row2">
       <button id="abExport">⤓ 导出偏好数据</button>
@@ -7993,7 +7997,9 @@
   var AB_KEY = 'cz_ab_v1', AB_SECS = 14;
   var abData = [];
   try { var rawAB = JSON.parse(localStorage.getItem(AB_KEY) || '[]'); if (Array.isArray(rawAB)) abData = rawAB; } catch (e4) {}
-  var ab = { a: null, b: null, playing: null, timer: 0, watch: 0, revealed: false, gen: 0 };
+  var AB_MODE_KEY = 'cz_ab_mode';
+  var ab = { a: null, b: null, playing: null, timer: 0, watch: 0, revealed: false, gen: 0, mode: 'style' };
+  try { var _abm = localStorage.getItem(AB_MODE_KEY); if (_abm === 'detail' || _abm === 'style') ab.mode = _abm; } catch (e0) {}
   function abSave() { try { localStorage.setItem(AB_KEY, JSON.stringify(abData.slice(0, 500))); } catch (e) {} }
   function abInstList(pc) {
     var cand = [pc.instrument];
@@ -8009,7 +8015,9 @@
   function abDesc(pc) {
     if (!pc) return '';
     var st = styleById(pc.styleId);
-    return (st ? st.icon + ' ' + st.name : pc.styleId) + ' · ' + abInstList(pc).length + ' 件 · ' + pc.bpm + ' BPM';
+    var ins = '';
+    try { ins = instName(pc.instrument) + (pc.idiom ? '·' + pc.idiom : ''); } catch (e) { ins = pc.instrument || ''; }
+    return (st ? st.icon + ' ' + st.name : pc.styleId) + ' · ' + ins + ' · ' + abInstList(pc).length + ' 件 · ' + pc.bpm + ' BPM';
   }
   function abStatsLine() {
     if (!abData.length) return '还没有数据：评几组就能开始学习';
@@ -8124,6 +8132,18 @@
     ab.revealed = false;
     var styles = ['aurora', 'night', 'neon', 'pulse', 'grow'];
     var sa = styles[Math.floor(Math.random() * styles.length)];
+    if (ab.mode === 'detail') {
+      /* 细节对比：同一个风格、同一件主奏乐器，只比旋律与编排 */
+      ab.a = composePiece({ styleId: sa, seed: (Math.random() * 4294967295) >>> 0 });
+      for (var di = 0; di < 5; di++) {
+        ab.b = composePiece({ styleId: sa, instrument: ab.a.instrument, seed: (Math.random() * 4294967295) >>> 0 });
+        var kb = ab.b.motifKeys || [], ka = ab.a.motifKeys || [];
+        var sh = kb.filter(function (k) { return ka.indexOf(k) >= 0; }).length;
+        if (sh === 0 && (ab.b.melody || []).length >= 100) break;
+      }
+      abUpdate();
+      return;
+    }
     /* 出好分的题：一定换风格、音阶不同、速度差开、动机不重合 */
     var sb = styles[Math.floor(Math.random() * (styles.length - 1))];
     if (sb === sa) sb = styles[(styles.indexOf(sa) + 1) % styles.length];
@@ -8208,6 +8228,34 @@
     var qt = document.getElementById('abPickTie'); if (qt) qt.addEventListener('click', function () { abPick('tie'); });
     var qb = document.getElementById('abPickB'); if (qb) qb.addEventListener('click', function () { abPick('b'); });
     var nx = document.getElementById('abNext'); if (nx) nx.addEventListener('click', abNew);
+    var modeBtn = document.getElementById('abMode');
+    function syncModeBtn() {
+      if (!modeBtn) return;
+      modeBtn.textContent = ab.mode === 'detail' ? '🎼 对比：细节（同风格同乐器）' : '🎼 对比：风格（不同风格）';
+    }
+    syncModeBtn();
+    if (modeBtn) modeBtn.addEventListener('click', function () {
+      ab.mode = ab.mode === 'detail' ? 'style' : 'detail';
+      try { localStorage.setItem(AB_MODE_KEY, ab.mode); } catch (e) {}
+      syncModeBtn();
+      toast(ab.mode === 'detail' ? '细节对比：同风格、同乐器，比较旋律编排' : '风格对比：两首不同风格', 2200);
+      abNew();
+    });
+    var archBtn = document.getElementById('abArchive');
+    if (archBtn) archBtn.addEventListener('click', function () {
+      if (!abData.length) { toast('没有可归档的数据', 1600); return; }
+      try {
+        var old = JSON.parse(localStorage.getItem('cz_ab_archive') || '[]');
+        if (!Array.isArray(old)) old = [];
+        old = old.concat(abData).slice(-3000);
+        localStorage.setItem('cz_ab_archive', JSON.stringify(old));
+        localStorage.setItem('cz_ab_v1', '[]');
+      } catch (e) {}
+      var n = abData.length;
+      abData = [];
+      abUpdate();
+      toast('🗂 已归档 ' + n + ' 组旧数据，盲听重新开始', 2600);
+    });
     var ex = document.getElementById('abExport'); if (ex) ex.addEventListener('click', function () {
       try {
         var d = new Date(), pad = function (n) { return n < 10 ? '0' + n : '' + n; };
