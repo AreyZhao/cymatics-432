@@ -8172,6 +8172,7 @@
     };
   })();
   window.__czMatrix = Matrix;
+  try { if (Matrix.current && Matrix.current() > 0) Matrix.setMode(0); } catch (e) {}
 
   /* ===== 曲名：按风格主题自由组合生成，不再用固定词表 ===== */
   var NAME_WORDS = {
@@ -10785,14 +10786,6 @@
       body.appendChild(rowP);
       var rowM = document.createElement('div');
       rowM.className = 'sheet-sub';
-      [{ m: 0, t: '关闭' }, { m: 1, t: '谱面点阵' }, { m: 2, t: '沙绘' }].forEach(function (o) {
-        var cur = (window.__czMatrix && window.__czMatrix.current) ? window.__czMatrix.current() : 0;
-        mkSub(rowM, o.t, cur === o.m ? 'on' : '', function () {
-          try { window.__czMatrix.setMode(o.m); } catch (e) {}
-          toast(o.m === 2 ? '沙绘模式：沙粒从琴键往上流' : (o.m === 1 ? '谱面点阵：会动的乐谱' : '回到音流画面'), 2200);
-          renderSheet();
-        });
-      });
       body.appendChild(rowM);
       var rowS = document.createElement('div');
       rowS.className = 'sheet-sub';
