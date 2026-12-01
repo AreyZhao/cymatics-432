@@ -6948,7 +6948,7 @@
     var targetSec = 78 + Math.floor(rnd() * 30);
     var introBeats = style.introBeats || 0;        // 前奏拍数（0 = 直接进入）
     var introSections = Math.ceil(introBeats / 8);
-    introSections = Math.max(1, introSections + Math.floor(rnd() * 3) - 1);   /* 前奏长短随曲浮动 */
+    introSections = Math.max(1, Math.min(3, introSections + Math.floor(rnd() * 3) - 1));   /* 前奏随曲浮动，但最长 3 段（约 12 秒内进旋律） */
     var bodyBars = Math.max(12, Math.min(40, Math.round(targetSec / secPerBar)));
     bodyBars += bodyBars % 2;
     var totalBars = bodyBars + introSections * 2;
@@ -7512,6 +7512,19 @@
   }
 
   /* 生成多版候选，按乐感打分择优；生成慢一点没关系，质量优先 */
+  /* 混音平衡：以前旋律 vel≈0.3，而马林巴琶音 700+ 音、vel≈0.5，
+     听感上"旋律被伴奏盖住"，每首都像同一段琶音。这里统一重新配比。 */
+  function mixRebalance(pc) {
+    (pc.melody || []).forEach(function (n) { n.vel = Math.min(1, (n.vel || 0.5) * 1.75); });
+    (pc.chords || []).forEach(function (n) { n.vel = (n.vel || 0.4) * 0.65; });
+    (pc.counter || []).forEach(function (n) { n.vel = (n.vel || 0.3) * 0.8; });
+    (pc.arp || []).forEach(function (n) { n.vel = (n.vel || 0.1) * 0.42; });
+    (pc.sparkles || []).forEach(function (n) { n.vel = (n.vel || 0.2) * 0.55; });
+    (pc.drums || []).forEach(function (n) { n.vel = (n.vel || 0.5) * 0.8; });
+    if (pc.arp && pc.arp.length > 380) pc.arp = pc.arp.filter(function (n, i) { return i % 2 === 0; });
+    if (pc.sparkles && pc.sparkles.length > 240) pc.sparkles = pc.sparkles.filter(function (n, i) { return i % 2 === 0; });
+    return pc;
+  }
   function composePiece(opts) {
     opts = opts || {};
     if (opts.searched) return composePieceOne(opts);
@@ -7528,6 +7541,7 @@
       var pc2;
       try { pc2 = composePieceOne(o2); } catch (e) { continue; }
       if ((pc2.melody || []).length < 60) continue;   /* 残曲不要：以前会出现"只有低音"的曲子 */
+      mixRebalance(pc2);
       cands.push(pc2);
       bases.push(scorePiece(pc2));
       sleeps.push(learnScore(pc2));
