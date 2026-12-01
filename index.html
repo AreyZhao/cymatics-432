@@ -7008,6 +7008,7 @@
     var mB = varyMotif(MOTIFS[pair[1]] || MOTIFS.wave, rnd);
     var mC = varyMotif(MOTIFS[mCKey] || mB, rnd);
     var prevEndDeg = null;
+    var vaBassMode = Math.floor(rnd() * 3);   /* 0 持续音 / 1 走动 / 2 根五八度 */
     var MEL_DISP = rnd() < 0.30 ? (rnd() < 0.5 ? 0.25 : 0.5) * (rnd() < 0.5 ? 1 : -1) : 0;
     var DOUBLE_POOL = ['violin', 'clarinet', 'flute', 'panflute'];
     var doubleInst = style.legato ? DOUBLE_POOL[Math.floor(rndSel() * DOUBLE_POOL.length)] : null;
@@ -7052,9 +7053,21 @@
         });
       }
 
-      /* 层 2：低音持续音 */
+      /* 层 2：低音 —— 每首随机一种走法：持续音 / 根五八度 / 级进走动 */
       var bassMidi = root - 12 + scale[deg % sl];
-      if (school.ostinato && layer >= 2) {
+      var BASS_MOVE = (typeof vaBassMode === 'number') ? vaBassMode : 0;
+      if (BASS_MOVE === 1 && layer >= 1) {
+        /* 走动低音：根音 → 三度/四度 → 五度 → 回到根 */
+        var bwalk = [0, 2, 4, 2];
+        for (var bw = 0; bw < 4; bw++) {
+          var bdeg = deg + bwalk[bw];
+          bassline.push({ t: base + bw * 2, midi: root - 12 + scale[((bdeg % sl) + sl) % sl], vel: (bw === 0 ? 0.52 : 0.3) * env });
+        }
+      } else if (BASS_MOVE === 2 && layer >= 1) {
+        bassline.push({ t: base, midi: bassMidi, vel: 0.55 * env });
+        if (!isIntro) bassline.push({ t: base + 3, midi: bassMidi + 7, vel: 0.28 * env });
+        bassline.push({ t: base + 4, midi: bassMidi + 12, vel: 0.3 * env });
+      } else if (school.ostinato && layer >= 2) {
         for (var bo = 0; bo < 8; bo += 2) bassline.push({ t: base + bo, midi: bassMidi + (bo % 4 ? 7 : 0), vel: (bo % 4 ? 0.22 : 0.34) * env });
       } else {
         bassline.push({ t: base, midi: bassMidi, vel: (isIntro ? 0.66 : 0.56) * env });
@@ -9770,11 +9783,19 @@
     (p.drums || []).forEach(function (d) {
       drums.push({ t: d.t, midi: d.kind === 'kick' ? 36 : 42, dur: 0.2, vel: d.vel || 0.6 });
     });
+    var arp = (p.arp || []).filter(function (n) { return !n.perc; }).map(function (n) { return { t: n.t, midi: n.midi, dur: 0.35, vel: n.vel }; });
+    var perc = (p.arp || []).filter(function (n) { return !!n.perc; }).map(function (n) { return { t: n.t, midi: n.midi, dur: 0.2, vel: n.vel }; });
+    var counter = (p.counter || []).map(function (n) { return { t: n.t, midi: n.midi, dur: 0.5, vel: n.vel }; });
+    var sparkles = (p.sparkles || []).map(function (n) { return { t: n.t, midi: n.midi, dur: 0.4, vel: n.vel }; });
     var tracks = [
       { channel: 0, program: INST_PROGRAM[p.instrument] || 0, notes: melody },
       { channel: 1, program: 32, notes: bass },
       { channel: 2, program: 48, notes: chords }
     ];
+    if (arp.length) tracks.push({ channel: 3, program: 46, notes: arp });
+    if (counter.length) tracks.push({ channel: 4, program: 41, notes: counter });
+    if (sparkles.length) tracks.push({ channel: 5, program: 9, notes: sparkles });
+    if (perc.length) tracks.push({ channel: 6, program: 12, notes: perc });
     if (drums.length) tracks.push({ channel: 9, program: null, notes: drums });
     downloadFile((item.name || '曲目') + '.mid', midiBlobFor(tracks, p.bpm || 120));
     toast('💾 已导出：' + esc(item.name) + '.mid', 3000);
