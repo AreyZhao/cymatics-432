@@ -7527,6 +7527,7 @@
       delete o2.motifKeys;
       var pc2;
       try { pc2 = composePieceOne(o2); } catch (e) { continue; }
+      if ((pc2.melody || []).length < 60) continue;   /* 残曲不要：以前会出现"只有低音"的曲子 */
       cands.push(pc2);
       bases.push(scorePiece(pc2));
       sleeps.push(learnScore(pc2));
@@ -9054,7 +9055,17 @@
       root: piece.root, scaleName: piece.scaleName, instrument: piece.instrument,
       seed: piece.seed, created: piece.created, bars: piece.bars, engine: piece.engine || '', searched: !!piece.searched,
       cat: instCat(piece.instrument), idiom: piece.idiom || '', motifNames: piece.motifNames || [], motifKeys: piece.motifKeys || [],
-      tuning: piece.tuning || (piece.medFreq ? '' : 'A4=432Hz'), tag: piece.tag || (piece.medFreq ? '冥想' : '')
+      tuning: piece.tuning || (piece.medFreq ? '' : 'A4=432Hz'), tag: piece.tag || (piece.medFreq ? '冥想' : ''),
+      /* 把"听到的那一版"整首存下来：播放/导出不再重新算，算法改动也不会让旧曲变样 */
+      data: {
+        bpm: piece.bpm, root: piece.root, scaleName: piece.scaleName, styleId: piece.styleId,
+        instrument: piece.instrument, chordInst: piece.chordInst, arpInst: piece.arpInst,
+        counterInst: piece.counterInst, sparkInst: piece.sparkInst, percInst: piece.percInst,
+        doubleInst: piece.doubleInst, legato: piece.legato, wet: piece.wet, mode: piece.mode,
+        melody: piece.melody || [], chords: piece.chords || [], arp: piece.arp || [],
+        counter: piece.counter || [], sparkles: piece.sparkles || [], drums: piece.drums || [],
+        bassline: piece.bassline || [], motifNames: piece.motifNames || [], motifKeys: piece.motifKeys || []
+      }
     });
     library = library.slice(0, 60);
     saveLibrary();
@@ -9072,6 +9083,20 @@
     try { localStorage.removeItem('cz_presets_v9'); localStorage.removeItem('cz_medpresets_v2'); } catch (e) {}
   }
   function pieceFromSaved(item) {
+    if (item && item.data && (item.data.melody || []).length) {
+      var d0 = item.data;
+      return {
+        id: item.id, name: item.name, styleId: d0.styleId || item.styleId, bpm: d0.bpm || item.bpm,
+        root: d0.root || item.root, scaleName: d0.scaleName || item.scaleName,
+        instrument: d0.instrument || item.instrument, chordInst: d0.chordInst,
+        arpInst: d0.arpInst, counterInst: d0.counterInst, sparkInst: d0.sparkInst,
+        percInst: d0.percInst, doubleInst: d0.doubleInst, legato: d0.legato, wet: d0.wet,
+        mode: d0.mode, melody: d0.melody, chords: d0.chords, arp: d0.arp,
+        counter: d0.counter, sparkles: d0.sparkles, drums: d0.drums, bassline: d0.bassline,
+        motifNames: d0.motifNames || [], motifKeys: d0.motifKeys || [],
+        created: item.created, tag: item.tag, tuning: item.tuning
+      };
+    }
     var pc;
     if (item.engine === 'original') pc = composeOriginalPiece(item); else pc = composePiece({ seed: item.seed, styleId: item.styleId, bpm: item.bpm, root: item.root, instrument: item.instrument, name: item.name, created: item.created, searched: item.searched !== false, motifKeys: item.motifKeys });
     if (item.medFreq) pc.medFreq = item.medFreq;
