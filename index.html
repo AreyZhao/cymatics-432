@@ -7931,7 +7931,7 @@
     function hsl(h, s, l, a) { return 'hsla(' + Math.round((((h % 1) + 1) % 1) * 360) + ',' + Math.round(s * 100) + '%,' + Math.round(l * 100) + '%,' + a + ')'; }
     function hueOf(midi) { return ((((midi % 12) + 12) % 12) / 12 + 0.02) % 1; }
 
-    /* ---------- 沙画：预渲染发光沙粒（4 种形状 × 12 色相 × 3 尺寸） ---------- */
+    /* ---------- 沙绘：预渲染发光沙粒（4 种形状 × 12 色相 × 3 尺寸） ---------- */
     var SPR = null;
     function buildSprites() {
       SPR = [];
@@ -8061,83 +8061,85 @@
     function drawScore(now, dt) {
       var W = window.innerWidth, H = window.innerHeight;
       g2.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g2.clearRect(0, 0, W, H);
-      var bg = g2.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, 'rgba(5,8,13,.98)');
-      bg.addColorStop(1, 'rgba(2,4,7,1)');
-      g2.fillStyle = bg;
+      /* 半透明擦除：留下上升拖尾 */
+      g2.globalCompositeOperation = 'source-over';
+      g2.fillStyle = 'rgba(4,7,12,0.30)';
       g2.fillRect(0, 0, W, H);
-      var padX = Math.max(18, W * 0.05), padY = Math.max(34, H * 0.09);
-      var iw = W - padX * 2, ih = H - padY * 2;
+      var padX = Math.max(16, W * 0.06), padB = Math.max(96, H * 0.16);
+      var iw = W - padX * 2, baseY = H - padB, topY = Math.max(20, H * 0.06);
+      function xOfPitch(midi) {
+        var m = Math.max(30, Math.min(102, midi));
+        return padX + (m - 30) / 72 * iw;
+      }
+      /* 音高参考线（每个八度一条竖线） */
+      g2.lineWidth = 1;
+      for (var oc = 3; oc <= 8; oc++) {
+        var xo = xOfPitch(oc * 12);
+        g2.strokeStyle = 'rgba(110,180,200,0.08)';
+        g2.beginPath(); g2.moveTo(xo, topY); g2.lineTo(xo, baseY); g2.stroke();
+      }
+      /* 底部：琴键位置暗示 */
+      g2.fillStyle = 'rgba(30,90,110,0.10)';
+      g2.fillRect(padX - 8, baseY, iw + 16, 3);
+      var speedUp = 0.075;            /* 每秒上升（屏高比例） */
+      function yOfAge(age) { return baseY - age * H * speedUp; }
+      var life = 5.2;
+      function shapeAt(kind) { return kind === 'melody' ? 2 : (kind === 'pad' ? 0 : (kind === 'sparkle' ? 1 : 3)); }
+      function drawGrain(x, y, hue, size, alpha, shape, blur) {
+        var c = hsl(hue, 0.88, 0.66, alpha);
+        g2.shadowColor = c;
+        g2.shadowBlur = blur || 0;
+        g2.fillStyle = c;
+        g2.beginPath();
+        if (shape === 0) { g2.rect(x - size / 2, y - size / 2, size, size); }
+        else if (shape === 1) { g2.moveTo(x, y - size * 0.62); g2.lineTo(x + size * 0.5, y); g2.lineTo(x, y + size * 0.62); g2.lineTo(x - size * 0.5, y); }
+        else if (shape === 2) { g2.arc(x, y, size * 0.52, 0, 6.2832); }
+        else { g2.moveTo(x, y - size * 0.6); g2.lineTo(x + size * 0.55, y + size * 0.42); g2.lineTo(x - size * 0.55, y + size * 0.42); }
+        g2.closePath();
+        g2.fill();
+        g2.shadowBlur = 0;
+      }
       if (!player.on || !player.piece) {
-        var step = Math.max(14, Math.round(W / 26));
-        for (var gx2 = padX; gx2 <= W - padX; gx2 += step) {
-          for (var gy2 = padY; gy2 <= H - padY; gy2 += step) {
-            var nx = (gx2 - padX) / iw, ny = (gy2 - padY) / ih;
-            var hh = (nx * 0.6 + ny * 0.25 + now * 0.02) % 1;
-            var a0 = 0.09 + 0.08 * (0.5 + 0.5 * Math.sin(now * 0.9 + nx * 6.2 + ny * 4.1));
-            g2.fillStyle = hsl(hh, 0.55, 0.62, a0);
-            g2.beginPath(); g2.arc(gx2, gy2, 1.6, 0, 6.2832); g2.fill();
-          }
-        }
+        /* 待机：沙粒从键盘区缓缓升起 */
         for (var k = 0; k < recent.length; k++) {
           var rr = recent[k], age = now - rr.t;
-          if (age < 0 || age > 2.6) continue;
-          var a2 = Math.max(0, 1 - age / 2.6);
-          var X3 = W - padX - (age / 2.6) * iw;
-          var Y3 = H - padY - (Math.max(36, Math.min(96, rr.midi)) - 36) / 60 * ih;
-          g2.fillStyle = hsl(hueOf(rr.midi), 0.85, 0.66, a2 * 0.9);
-          g2.beginPath(); g2.arc(X3, Y3, 2 + (rr.vel || 0.6) * 4.5, 0, 6.2832); g2.fill();
+          if (age < 0 || age > 4.5) continue;
+          var a2 = Math.pow(1 - age / 4.5, 1.5);
+          var x2 = xOfPitch(rr.midi);
+          var y2 = yOfAge(age);
+          var sz2 = (5 + (rr.vel || 0.6) * 7) * (1.15 - 0.45 * (age / life));
+          drawGrain(x2, y2, hueOf(rr.midi), sz2, a2 * 0.8, shapeAt(null), age < 0.2 ? 8 : 0);
         }
+        g2.fillStyle = 'rgba(140,240,255,.5)';
+        g2.fillRect(padX - 8, baseY - 1, iw + 16, 2);
         return;
       }
       var pb = player.piece;
       var spb = 60 / (pb.bpm || 90);
       var beatNow = (Audio.now() - player.loopStart) / spb;
-      var xSpan = 12, lead = 3;
-      function xOf(beat) { return padX + ((beat - (beatNow - lead)) / xSpan) * iw; }
-      function yOf(midi) { return H - padY - (Math.max(36, Math.min(96, midi)) - 36) / 60 * ih; }
-      g2.lineWidth = 1;
-      for (var b = Math.floor(beatNow - lead); b <= beatNow - lead + xSpan; b++) {
-        var X4 = xOf(b);
-        g2.strokeStyle = (b % 4 === 0) ? 'rgba(120,200,220,.16)' : 'rgba(90,150,170,.07)';
-        g2.beginPath(); g2.moveTo(X4, padY); g2.lineTo(X4, H - padY); g2.stroke();
-      }
-      for (var oc = 3; oc <= 7; oc++) {
-        var Yo = yOf(oc * 12);
-        g2.strokeStyle = 'rgba(90,150,170,.10)';
-        g2.beginPath(); g2.moveTo(padX, Yo); g2.lineTo(W - padX, Yo); g2.stroke();
-        g2.fillStyle = 'rgba(140,200,215,.35)';
-        g2.font = '10px ui-monospace, monospace';
-        g2.fillText('C' + oc, padX + 2, Yo - 3);
-      }
       var evs = player.events || [];
+      var drawn = 0;
       for (var i = 0; i < evs.length; i++) {
         var ev = evs[i];
         if (ev.kind === 'kick' || ev.kind === 'hat') continue;
-        var db = ev.t - (beatNow - lead);
-        if (db < -0.35 || db > xSpan) continue;
-        var X5 = xOf(ev.t), Y5 = yOf(ev.midi);
-        var past = ev.t < beatNow;
-        var alpha = past ? Math.max(0.06, 0.55 - (beatNow - ev.t) * 0.07) : 0.68;
-        var rad = 2.4 + (ev.vel || 0.5) * 5.2;
-        var cc3 = hsl(hueOf(ev.midi), 0.9, past ? 0.55 : 0.7, alpha);
-        g2.strokeStyle = hsl(hueOf(ev.midi), 0.85, 0.6, alpha * 0.22);
-        g2.beginPath(); g2.moveTo(X5, Y5); g2.lineTo(X5, H - padY); g2.stroke();
-        g2.shadowColor = cc3;
-        g2.shadowBlur = past ? 6 : 14;
-        g2.fillStyle = cc3;
-        g2.beginPath(); g2.arc(X5, Y5, rad, 0, 6.2832); g2.fill();
-        g2.shadowBlur = 0;
-        if (!past && ev.kind === 'melody') {
-          g2.strokeStyle = hsl(hueOf(ev.midi), 0.9, 0.8, alpha * 0.5);
-          g2.lineWidth = 1;
-          g2.beginPath(); g2.arc(X5, Y5, rad + 3, 0, 6.2832); g2.stroke();
-        }
+        var age2 = (beatNow - ev.t) * spb;      /* 这个音过去多久（秒） */
+        if (age2 < -1.4 || age2 > life) continue;
+        if (drawn++ > 340) break;
+        var future = age2 < 0;
+        var past = Math.max(0, age2);
+        var a = future ? 0.10 : Math.pow(1 - past / life, 1.25);
+        var X = xOfPitch(ev.midi), Y = future ? baseY - 2 : yOfAge(past);
+        var shape = shapeAt(ev.kind);
+        var base = ev.kind === 'melody' ? 1.25 : (ev.kind === 'pad' ? 1.0 : 0.8);
+        var sz = (4.8 + (ev.vel || 0.5) * 10) * base * (1.2 - 0.45 * (past / life));
+        drawGrain(X, Y, hueOf(ev.midi), sz, a * 0.88, shape, (!future && past < 0.2) ? 10 : 0);
       }
-      var phx = xOf(beatNow);
-      g2.fillStyle = 'rgba(140,245,255,.85)';
-      g2.fillRect(phx - 1, padY, 2, ih);
+      /* 底部光带：和弦色，随强拍呼吸 */
+      var sinceO = now - SAND.onset;
+      var beat = sinceO >= 0 && sinceO < 0.45 ? Math.exp(-sinceO * 7) : 0;
+      var chordHue = (SAND.chord / 12 + 0.02) % 1;
+      g2.fillStyle = hsl(chordHue, 0.85, 0.62, 0.10 + beat * 0.22);
+      g2.fillRect(padX - 8, baseY - 3, iw + 16, 6);
     }
 
     function draw() {
@@ -10783,11 +10785,11 @@
       body.appendChild(rowP);
       var rowM = document.createElement('div');
       rowM.className = 'sheet-sub';
-      [{ m: 0, t: '关闭' }, { m: 1, t: '谱面点阵' }, { m: 2, t: '沙画' }].forEach(function (o) {
+      [{ m: 0, t: '关闭' }, { m: 1, t: '谱面点阵' }, { m: 2, t: '沙绘' }].forEach(function (o) {
         var cur = (window.__czMatrix && window.__czMatrix.current) ? window.__czMatrix.current() : 0;
         mkSub(rowM, o.t, cur === o.m ? 'on' : '', function () {
           try { window.__czMatrix.setMode(o.m); } catch (e) {}
-          toast(o.m === 2 ? '沙画模式：沙粒从琴键往上流' : (o.m === 1 ? '谱面点阵：会动的乐谱' : '回到音流画面'), 2200);
+          toast(o.m === 2 ? '沙绘模式：沙粒从琴键往上流' : (o.m === 1 ? '谱面点阵：会动的乐谱' : '回到音流画面'), 2200);
           renderSheet();
         });
       });
