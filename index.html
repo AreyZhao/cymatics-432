@@ -1162,14 +1162,47 @@
     'uniform float uDbg;',
     'uniform float uWaveAmp;',
     'uniform vec3 uColor;',
+    'uniform vec4 uChordA;',
+    'uniform vec4 uChordB;',
+    'uniform vec4 uChordC;',
+    'uniform float uOnset;',
+    'uniform float uOnsetAmp;',
+    'uniform vec3 uChordCol;',
+    'uniform float uSides;',
+    'uniform float uPoly;',
+    'uniform float uMusic;',
     'varying vec3 vColor;',
     'void main(){',
+    '  float ang = atan(aPos.z, aPos.x);',
+    '  float pcIdx = floor((ang / 6.2831853 + 0.5) * 12.0);',
+    '  float m0 = mod(pcIdx, 12.0);',
+    '  float cm = 0.0;',
+    '  if (abs(m0 - 0.0) < 0.5) cm = uChordA.x;',
+    '  else if (abs(m0 - 1.0) < 0.5) cm = uChordA.y;',
+    '  else if (abs(m0 - 2.0) < 0.5) cm = uChordA.z;',
+    '  else if (abs(m0 - 3.0) < 0.5) cm = uChordA.w;',
+    '  else if (abs(m0 - 4.0) < 0.5) cm = uChordB.x;',
+    '  else if (abs(m0 - 5.0) < 0.5) cm = uChordB.y;',
+    '  else if (abs(m0 - 6.0) < 0.5) cm = uChordB.z;',
+    '  else if (abs(m0 - 7.0) < 0.5) cm = uChordB.w;',
+    '  else if (abs(m0 - 8.0) < 0.5) cm = uChordC.x;',
+    '  else if (abs(m0 - 9.0) < 0.5) cm = uChordC.y;',
+    '  else if (abs(m0 - 10.0) < 0.5) cm = uChordC.z;',
+    '  else cm = uChordC.w;',
+    '  float since = uOnset - aSeed * 0.20;',
+    '  float ow = 0.0;',
+    '  if (since > -0.05 && since < 1.2) ow = exp(-max(0.0, since) * 5.0) * uOnsetAmp;',
     '  float r = length(aPos.xz) / uR;',
-    '  float fly = 0.1 + 0.26 * aSeed;',
+    '  float fly = (0.1 + 0.26 * aSeed) * mix(1.0, 0.32, uMusic);',
     '  float fx = sin(uTime * (0.5 + aSeed * 1.1) + aSeed * 31.0) * fly;',
     '  float fz = cos(uTime * (0.6 + aSeed * 0.95) + aSeed * 47.0) * fly;',
     '  float fy = sin(uTime * (0.8 + aSeed * 1.3) + aSeed * 59.0) * fly * 0.35;',
-    '  vec3 fp = aPos + vec3(fx, fy, fz);',
+    '  float prowav = 1.0;',
+    '  if (uPoly > 0.5) {',
+    '    float pm = 0.5 + 0.5 * cos(ang * uSides);',
+    '    prowav = 0.74 + 0.26 * pm;',
+    '  }',
+    '  vec3 fp = aPos * vec3(prowav, 1.0, prowav) + vec3(fx, fy, fz);',
     '  vec4 mv = uView * vec4(fp, 1.0);',
     '  gl_Position = uProj * mv;',
     '  float fl = 0.5 + 0.5 * sin(uTime * (2.0 + aSeed * 4.6) + aSeed * 40.0);',
@@ -1187,7 +1220,9 @@
     '  float edge = 1.0 - smoothstep(0.88, 1.0, r);',
     '  float shimmer = 0.88 + 0.12 * sin(r * 15.0 - uTime * 1.3 + aSeed * 6.2831);',
     '  float b = glow * uPulse * edge * shimmer * (0.62 + aSeed * 0.7) * uGain;',
-    '  b *= (0.45 + 1.05 * blink);',
+    '  float pulseSync = mix(0.45 + 1.05 * blink, 0.78 + 1.05 * ow + 0.22 * cm, uMusic);',
+    '  b *= pulseSync;',
+    '  b *= mix(1.0, 1.0 + cm * 1.35 + ow * 0.5, uMusic);',
     '  float wr = uWave * 1.25;',
     '  float wq = (r - wr) * 7.5;',
     '  float ring = exp(-wq * wq) * uWaveAmp;',
@@ -1195,7 +1230,7 @@
     '  if (uDbg > 2.5) {',
     '    vColor = vec3(0.0, 1.0, 1.0);',
     '  } else {',
-    '    vColor = uColor * b;',
+    '    vColor = mix(uColor, uChordCol, clamp(cm * 1.15 + ow * 0.5, 0.0, 0.9) * uMusic) * b;',
     '  }',
     '}'
   ].join('\n');
@@ -1240,9 +1275,31 @@
   ['aPos', 'aPrev', 'aCur', 'aSeed'].forEach(function (n) {
     A[n] = gl.getAttribLocation(prog, n);
   });
-  ['uProj', 'uView', 'uMix', 'uSharp', 'uPx', 'uDpr', 'uPulse', 'uGain', 'uR', 'uTime', 'uWave', 'uWaveAmp', 'uDbg', 'uColor'].forEach(function (n) {
+  ['uProj', 'uView', 'uMix', 'uSharp', 'uPx', 'uDpr', 'uPulse', 'uGain', 'uR', 'uTime', 'uWave', 'uWaveAmp', 'uDbg', 'uColor', 'uChordA', 'uChordB', 'uChordC', 'uOnset', 'uOnsetAmp', 'uChordCol', 'uSides', 'uPoly', 'uMusic'].forEach(function (n) {
     U[n] = gl.getUniformLocation(prog, n);
   });
+
+  /* ---- 音符事件总线：让每颗粒子"听懂"和弦与起音 ---- */
+  var NOTE = { chroma: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], onsetT: -99, amp: 0, music: 0, lastT: 0 };
+  window.__czNotes = function (midi, vel, delay) {
+    try {
+      var pc = ((Math.round(midi) % 12) + 12) % 12;
+      var v = Math.max(0.15, Math.min(1, vel || 0.6));
+      NOTE.chroma[pc] = Math.min(1.3, NOTE.chroma[pc] + v * 0.8);
+      var now = performance.now() / 1000;
+      NOTE.onsetT = now + Math.min(0.35, Math.max(0, delay || 0));
+      NOTE.amp = Math.max(NOTE.amp * 0.5, v);
+    } catch (e) {}
+  };
+  function hsl2rgb(h, sat, li) {
+    h = ((h % 1) + 1) % 1;
+    var c = (1 - Math.abs(2 * li - 1)) * sat, x = c * (1 - Math.abs((h * 6) % 2 - 1)), m = li - c / 2;
+    var r = 0, g = 0, b = 0;
+    if (h < 1 / 6) { r = c; g = x; } else if (h < 2 / 6) { r = x; g = c; }
+    else if (h < 3 / 6) { g = c; b = x; } else if (h < 4 / 6) { g = x; b = c; }
+    else if (h < 5 / 6) { r = x; b = c; } else { r = c; b = x; }
+    return [r + m, g + m, b + m];
+  }
 
   /* ---- 四季渐变背景 ---- */
   var bgProg = null, bgU = {}, bgA = -1, bgBuf = null;
@@ -1382,6 +1439,8 @@
     beatEnv: 0,
     energy: 0,
     instrument: 'musicbox',
+    musicDots: (function () { try { var v = localStorage.getItem('cz_music_dots'); return v == null ? true : v === '1'; } catch (e) { return true; } })(),
+    polySides: (function () { try { var v = parseInt(localStorage.getItem('cz_poly_sides') || '0', 10); return isNaN(v) ? 0 : v; } catch (e) { return 0; } })(),
     micOn: false,
     seqOn: false,
     musicOn: false,
@@ -1931,6 +1990,7 @@
         vel = Math.max(0.02, Math.min(1.25, vel * (0.93 + Math.random() * 0.14)));
       }
       var inst = opts.inst || state.instrument;
+      try { if (window.__czNotes) window.__czNotes(midi, vel, Math.max(0, t - c.currentTime)); } catch (e9) {}
       if (opts.humanize !== false) {
         f = f * (1 + (Math.random() - 0.5) * 0.003);
       }
@@ -10431,6 +10491,30 @@
       });
       body.appendChild(row2);
 
+      var pnote = document.createElement('div');
+      pnote.className = 'sheet-note';
+      pnote.textContent = '点阵与形态（让每颗粒子听懂音乐）';
+      body.appendChild(pnote);
+      var rowP = document.createElement('div');
+      rowP.className = 'sheet-sub';
+      mkSub(rowP, state.musicDots ? '听音乐：开' : '听音乐：关', state.musicDots ? 'on' : '', function () {
+        state.musicDots = !state.musicDots;
+        try { localStorage.setItem('cz_music_dots', state.musicDots ? '1' : '0'); } catch (e) {}
+        toast(state.musicDots ? '点阵会跟着和弦一起亮、一起变色' : '点阵回到自由闪烁', 2000);
+        renderSheet();
+      });
+      body.appendChild(rowP);
+      var rowS = document.createElement('div');
+      rowS.className = 'sheet-sub';
+      [0, 3, 4, 5, 6, 8, 12].forEach(function (n) {
+        mkSub(rowS, n ? n + ' 边形' : '圆形', state.polySides === n ? 'on' : '', function () {
+          state.polySides = n;
+          try { localStorage.setItem('cz_poly_sides', String(n)); } catch (e) {}
+          renderSheet();
+        });
+      });
+      body.appendChild(rowS);
+
       var note = document.createElement('div');
       note.className = 'sheet-note';
       note.textContent = '四季配色';
@@ -11408,6 +11492,37 @@
     gl.uniform1f(U.uMix, state.transMix);
     gl.uniform1f(U.uSharp, sharp);
     gl.uniform1f(U.uDpr, dpr);
+    /* ---- 点阵听音乐：和弦/起音 → 颜色与脉动；多边形边数 ---- */
+    var nw = performance.now() / 1000;
+    var dtN = Math.min(0.1, Math.max(0.001, nw - (NOTE.lastT || nw)));
+    NOTE.lastT = nw;
+    for (var ci2 = 0; ci2 < 12; ci2++) NOTE.chroma[ci2] *= Math.exp(-dtN * 1.5);
+    var sumC = 0, topPc = 0, topV = 0;
+    for (ci2 = 0; ci2 < 12; ci2++) { sumC += NOTE.chroma[ci2]; if (NOTE.chroma[ci2] > topV) { topV = NOTE.chroma[ci2]; topPc = ci2; } }
+    var musicOn = state.musicDots ? 1 : 0;
+    var targetM = Math.min(1, sumC / 1.8);
+    NOTE.music += (targetM - NOTE.music) * Math.min(1, dtN * 5);
+    NOTE.amp *= Math.exp(-dtN * 2.2);
+    if (musicOn) {
+      var cc2 = hsl2rgb(topPc / 12 + 0.02, 0.9, 0.62);
+      gl.uniform4f(U.uChordA, NOTE.chroma[0], NOTE.chroma[1], NOTE.chroma[2], NOTE.chroma[3]);
+      gl.uniform4f(U.uChordB, NOTE.chroma[4], NOTE.chroma[5], NOTE.chroma[6], NOTE.chroma[7]);
+      gl.uniform4f(U.uChordC, NOTE.chroma[8], NOTE.chroma[9], NOTE.chroma[10], NOTE.chroma[11]);
+      gl.uniform1f(U.uOnset, nw - NOTE.onsetT);
+      gl.uniform1f(U.uOnsetAmp, Math.min(1, NOTE.amp));
+      gl.uniform3f(U.uChordCol, cc2[0], cc2[1], cc2[2]);
+    } else {
+      gl.uniform4f(U.uChordA, 0, 0, 0, 0);
+      gl.uniform4f(U.uChordB, 0, 0, 0, 0);
+      gl.uniform4f(U.uChordC, 0, 0, 0, 0);
+      gl.uniform1f(U.uOnset, -9);
+      gl.uniform1f(U.uOnsetAmp, 0);
+      gl.uniform3f(U.uChordCol, rgb[0], rgb[1], rgb[2]);
+    }
+    gl.uniform1f(U.uSides, state.polySides || 0);
+    gl.uniform1f(U.uPoly, (state.polySides || 0) >= 3 ? 1 : 0);
+    gl.uniform1f(U.uMusic, musicOn * Math.max(0.3, NOTE.music));
+
     gl.uniform1f(U.uPulse, pulse);
     gl.uniform1f(U.uR, R_WORLD);
     gl.uniform1f(U.uTime, t % 1000);
