@@ -1282,9 +1282,7 @@
     '  if (uDbg > 2.5) {',
     '    vColor = vec3(0.0, 1.0, 1.0);',
     '  } else {',
-    '    float grad = 0.5 + 0.5 * sin(angF * 2.0 + uTime * 0.35 + r * 3.0);',
-    '    float mixAmt = uMusic * (0.30 + 0.42 * grad + 0.22 * cm);',
-    '    vColor = mix(uColor, uChordCol, clamp(mixAmt, 0.0, 0.85)) * b;',
+    '    vColor = uColor * b;',
     '  }',
     '}'
   ].join('\n');
