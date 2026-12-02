@@ -9491,7 +9491,7 @@
     if (!box) return;
     box.innerHTML = '';
     var cats = INST_CATS.map(function (c) { return { id: 'cat:' + c.id, name: c.name, icon: c.icon }; });
-    var all = [{ id: 'all', name: '全部', icon: '♪' }, { id: 'med', name: '冥想', icon: '🧘' }, { id: 'preset', name: '精选', icon: '⭐' }]
+    var all = [{ id: 'all', name: '全部', icon: '♪' }, { id: 'med', name: '冥想', icon: '🧘' }, { id: 'preset', name: '内置曲库', icon: '⭐' }]
       .concat(cats)
       .concat([{ id: 'trash', name: '回收站', icon: '🗑️' }])
       .concat(STYLES);
@@ -10805,7 +10805,8 @@
           for (var i = 0; i < MIDI_PACK_INDEX.length; i++) {
             var rec = MIDI_PACK_INDEX[i];
             var nl = (buf[pos] | (buf[pos + 1] << 8)); pos += 2;
-            var name = ''; for (var k = 0; k < nl; k++) name += String.fromCharCode(buf[pos + k]);
+            var name = '';
+            try { name = new TextDecoder('utf-8').decode(buf.subarray(pos, pos + nl)); } catch (e0) { for (var k = 0; k < nl; k++) name += String.fromCharCode(buf[pos + k]); }
             pos += nl;
             var dl = (buf[pos] | (buf[pos + 1] << 8) | (buf[pos + 2] << 16) | (buf[pos + 3] << 24)) >>> 0; pos += 4;
             out.push({ n: name, cat: rec.cat, data: buf.subarray(pos, pos + dl) });
