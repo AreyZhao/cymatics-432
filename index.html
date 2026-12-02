@@ -48,7 +48,9 @@
   #musicPickMenu[hidden]{display:none}
   .mpm-card{background:#111a20;border:1px solid rgba(120,200,220,.25);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:240px}
   .mpm-card button{padding:11px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#dfeef5;font:inherit;font-size:14px}
-  #musicBar{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:60;background:rgba(10,18,24,.92);border:1px solid rgba(120,200,220,.3);border-radius:14px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;backdrop-filter:blur(8px)}
+  #musicBar{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 186px);z-index:60;background:rgba(10,18,24,.92);border:1px solid rgba(120,200,220,.3);border-radius:14px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;backdrop-filter:blur(8px);touch-action:none;transition:opacity .15s}
+  .mb-title{cursor:grab}
+  .mb-title:active{cursor:grabbing}
   #musicBar[hidden]{display:none}
   .preset-cat{border:1px solid rgba(255,255,255,.08);border-radius:10px;margin:6px 0;padding:4px 8px;background:rgba(255,255,255,.03)}
   .preset-cat summary{cursor:pointer;font-size:13px;color:#cfeaf5;padding:6px 2px}
@@ -830,6 +832,7 @@
     <button id="mbPlay" aria-label="播放/暂停">▶</button>
     <button id="mbNext" aria-label="下一首">⏭</button>
     <button id="mbMode" aria-label="播放顺序">🔁</button>
+    <button id="mbAlpha" aria-label="透明度">◐</button>
     <button id="mbClose" aria-label="关闭">✕</button>
   </div>
 </div>
@@ -11168,6 +11171,58 @@
     };
   })();
   try { window.__czPlaylist = Playlist; } catch (e) {}
+
+  /* 播放条：可拖动、透明度可调、位置与透明度记忆 */
+  (function initMusicBar() {
+    var bar = document.getElementById('musicBar');
+    if (!bar) return;
+    try {
+      var saved = JSON.parse(localStorage.getItem('cz_musicbar_pos') || 'null');
+      if (saved && isFinite(saved.x) && isFinite(saved.y)) {
+        bar.style.left = saved.x + 'px'; bar.style.top = saved.y + 'px';
+        bar.style.right = 'auto'; bar.style.bottom = 'auto';
+      }
+      var al = parseFloat(localStorage.getItem('cz_musicbar_alpha') || '1');
+      if (isFinite(al) && al >= 0.25) bar.style.opacity = al;
+    } catch (e0) {}
+    var dragging = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    function place(ev) {
+      var nx = Math.max(4, Math.min(window.innerWidth - bar.offsetWidth - 4, ox + ev.clientX - sx));
+      var ny = Math.max(4, Math.min(window.innerHeight - bar.offsetHeight - 4, oy + ev.clientY - sy));
+      bar.style.left = nx + 'px'; bar.style.top = ny + 'px';
+      bar.style.right = 'auto'; bar.style.bottom = 'auto';
+    }
+    bar.addEventListener('pointerdown', function (ev) {
+      if (ev.target && ev.target.tagName === 'BUTTON') return;
+      dragging = true;
+      var r = bar.getBoundingClientRect();
+      sx = ev.clientX; sy = ev.clientY; ox = r.left; oy = r.top;
+      bar.style.left = ox + 'px'; bar.style.top = oy + 'px';
+      bar.style.right = 'auto'; bar.style.bottom = 'auto';
+      try { bar.setPointerCapture(ev.pointerId); } catch (e) {}
+    });
+    bar.addEventListener('pointermove', function (ev) { if (dragging) place(ev); });
+    function endDrag() {
+      if (!dragging) return;
+      dragging = false;
+      try {
+        localStorage.setItem('cz_musicbar_pos', JSON.stringify({ x: parseFloat(bar.style.left) || 10, y: parseFloat(bar.style.top) || 10 }));
+      } catch (e) {}
+    }
+    bar.addEventListener('pointerup', endDrag);
+    bar.addEventListener('pointercancel', endDrag);
+    var ALPHAS = [1, 0.85, 0.7, 0.55, 0.4];
+    var ai = 0;
+    var curA = parseFloat(bar.style.opacity || '1') || 1;
+    for (var k = 0; k < ALPHAS.length; k++) if (Math.abs(ALPHAS[k] - curA) < 0.01) ai = k;
+    var btnA = document.getElementById('mbAlpha');
+    if (btnA) btnA.addEventListener('click', function () {
+      ai = (ai + 1) % ALPHAS.length;
+      bar.style.opacity = ALPHAS[ai];
+      try { localStorage.setItem('cz_musicbar_alpha', String(ALPHAS[ai])); } catch (e) {}
+      toast('播放条透明度 ' + Math.round(ALPHAS[ai] * 100) + '%', 1200);
+    });
+  })();
 
   /* 播放结束联动：音频走 ended，MIDI 在 midiPump 结束时回调 */
   try {
