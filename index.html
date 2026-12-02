@@ -738,7 +738,7 @@
       <button data-wb="help">? 说明</button>
       <button id="wbMode">切换到完整界面</button>
     </div>
-    <div id="wbBuild" style="margin-top:8px;text-align:center;font-size:10px;color:var(--muted)">版本 20261202-1945</div>
+    <div id="wbBuild" style="margin-top:8px;text-align:center;font-size:10px;color:var(--muted)">版本 20261202-2105</div>
   </div>
 </div>
 <div id="twPanel" hidden>
@@ -1687,8 +1687,8 @@
         comp.release.value = 0.25;
         var shelf = ctx.createBiquadFilter();
         shelf.type = 'highshelf';
-        shelf.frequency.value = 5200;
-        shelf.gain.value = -4.5;
+        shelf.frequency.value = 6200;
+        shelf.gain.value = -2.2;
         master.connect(shelf);
         shelf.connect(comp);
         shaper = ctx.createWaveShaper();
@@ -1709,10 +1709,10 @@
         conv.normalize = true;
         conv.buffer = makeIR(2.6, 2.6);
         var wet = ctx.createGain();
-        wet.gain.value = 0.6;
+        wet.gain.value = 0.46;
         verbWet = wet;
         verbSend = ctx.createGain();
-        verbSend.gain.value = 0.95;
+        verbSend.gain.value = 0.72;
         verbSend.connect(conv);
         conv.connect(wet);
         wet.connect(master);
@@ -1724,42 +1724,50 @@
     }
 
     var voiceCount = 0;
-    function outBus(wet, dest) {
-      var g = ctx.createGain();
-      g.gain.value = voiceCount > 60 ? 0.8 : 1;
+    function outBus(wet, dest, tone, f) {
+      var input = ctx.createGain();
+      input.gain.value = voiceCount > 60 ? 0.82 : 1;
       voiceCount++;
       setTimeout(function () { voiceCount = Math.max(0, voiceCount - 1); }, 2600);
+      var p = tone || {};
+      var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = p.hp || 28; hp.Q.value = 0.55;
+      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass';
+      var cutoff = tone ? Math.min(p.lp || 12000, 16000) : 16000;
+      lp.frequency.value = cutoff; lp.Q.value = 0.55;
+      var body = null;
+      input.connect(hp);
+      if (p.body && p.bodyDb) {
+        body = ctx.createBiquadFilter(); body.type = 'peaking';
+        body.frequency.value = Math.min(p.body, (f || 440) * 5);
+        body.Q.value = p.bodyQ || 0.8; body.gain.value = Math.max(-2, Math.min(2.5, p.bodyDb));
+        hp.connect(body); body.connect(lp);
+      } else hp.connect(lp);
       var pan = null;
       if (ctx.createStereoPanner) {
         pan = ctx.createStereoPanner();
         pan.pan.value = (Math.random() - 0.5) * 0.4;
-        g.connect(pan);
+        lp.connect(pan);
       }
-      (pan || g).connect(dest || master);
+      (pan || lp).connect(dest || master);
       var s = null, tails = [];
       if (wet > 0 && !dest) {
-        s = ctx.createGain();
-        s.gain.value = wet;
-        g.connect(s);
-        s.connect(verbSend);
-        /* 每个音符自带一套短反射（独立于公共混响）：滑音/连奏时每个键都有自己的空间尾音 */
-        var taps = [[0.061, 0.22], [0.113, 0.15], [0.189, 0.10], [0.271, 0.07]];
+        s = ctx.createGain(); s.gain.value = Math.min(0.65, wet);
+        lp.connect(s); s.connect(verbSend);
+        var taps = [[0.061, 0.14], [0.113, 0.09], [0.189, 0.055]];
         for (var ti = 0; ti < taps.length; ti++) {
-          var dl = ctx.createDelay(0.6);
-          dl.delayTime.value = taps[ti][0];
-          var dg = ctx.createGain();
-          dg.gain.value = taps[ti][1] * Math.min(2.2, wet);
-          g.connect(dl); dl.connect(dg); dg.connect(pan || master);
-          tails.push(dl, dg);
+          var dl = ctx.createDelay(0.6); dl.delayTime.value = taps[ti][0];
+          var dg = ctx.createGain(); dg.gain.value = taps[ti][1] * Math.min(1.25, wet);
+          lp.connect(dl); dl.connect(dg); dg.connect(pan || master); tails.push(dl, dg);
         }
       }
       setTimeout(function () {
-        try { g.disconnect(); } catch (e) {}
+        try { input.disconnect(); hp.disconnect(); lp.disconnect(); } catch (e) {}
+        if (body) { try { body.disconnect(); } catch (e) {} }
         if (pan) { try { pan.disconnect(); } catch (e) {} }
         if (s) { try { s.disconnect(); } catch (e) {} }
         for (var tj = 0; tj < tails.length; tj++) { try { tails[tj].disconnect(); } catch (e) {} }
-      }, 6000);
-      return g;
+      }, 7000);
+      return input;
     }
     function seqBus() {
       ensure();
@@ -1814,8 +1822,8 @@
       var pn = c.createBufferSource(); pn.buffer = noiseBuf;
       var pbp = c.createBiquadFilter(); pbp.type = 'bandpass'; pbp.frequency.value = pr.pick * (0.85 + 0.3 * R); pbp.Q.value = 1.1;
       var pg = c.createGain();
-      pg.gain.setValueAtTime(0.055 * vel, t);
-      pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.028);
+      pg.gain.setValueAtTime(0.026 * vel, t);
+      pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
       pn.connect(pbp); pbp.connect(pg); pg.connect(body);
       pn.start(t); pn.stop(t + 0.04);
     }
@@ -1927,7 +1935,7 @@
       lp.frequency.value = inst === 'violin' ? Math.min(4200, f * 7) : (inst === 'clarinet' ? Math.min(2600, f * 5) : Math.min(5200, f * 9));
       lp.Q.value = 0.7;
       var g = c.createGain();
-      var lvl = (inst === 'synth' ? 0.055 : inst === 'ep' ? 0.05 : 0.062) * (0.55 + 0.6 * vel);
+      var lvl = (SUSTAIN_COLOR[inst] || 0.012) * (0.7 + 0.45 * vel);
       var att = inst === 'violin' ? 0.11 : 0.06;
       g.gain.setValueAtTime(0.0001, t);
       g.gain.linearRampToValueAtTime(lvl, t + att);
@@ -1947,6 +1955,25 @@
 
     var sampleVoices = {};
     var SUSTAIN_SAMPLE = { flute: 1, clarinet: 1, violin: 1, panflute: 1, piccolo: 1, recorder: 1, sax: 1, trumpet: 1 };
+    /* Normalized sample trims keep a consistent mix without erasing each source's character. */
+    /* Relative trim per sampled instrument: keeps the old loudness while taming boomy bass. */
+    var SAMPLE_TRIM = { piano: 1.5, ep: 1.6, guitar: 1.7, bass: 2.4, harp: 1.9, violin: 1.55, flute: 1.45, clarinet: 2.1, panflute: 1.45, pipa: 1.6, guzheng: 1.6, bell: 1.9 };
+    /* Sample-specific voicing: preserve the instrument's attack/body while avoiding a generic one-size EQ. */
+    var SAMPLE_VOICE = {
+      piano:    { hp: 32, lp: 8600, lpVel: 4200, atk: 0.007, rel: 0.10, velPow: 1.08 },
+      ep:       { hp: 48, lp: 6200, lpVel: 2500, peak: 1450, q: 0.8, pg: 1.8, atk: 0.005, rel: 0.14, velPow: 1.02 },
+      guitar:   { hp: 72, lp: 7600, lpVel: 2400, peak: 190, q: 0.9, pg: 1.2, atk: 0.004, rel: 0.10, velPow: 1.05 },
+      bass:     { hp: 28, lp: 1450, lpVel: 650, peak: 115, q: 0.75, pg: 1.8, atk: 0.012, rel: 0.09, velPow: 0.96 },
+      harp:     { hp: 48, lp: 9800, lpVel: 2600, peak: 2100, q: 0.8, pg: 0.8, atk: 0.012, rel: 0.16, velPow: 1.02 },
+      violin:   { hp: 135, lp: 6800, lpVel: 2200, peak: 2500, q: 0.85, pg: 1.0, atk: 0.034, rel: 0.18, velPow: 0.96 },
+      flute:    { hp: 175, lp: 7600, lpVel: 1800, peak: 1050, q: 0.7, pg: 1.2, atk: 0.045, rel: 0.16, velPow: 0.94 },
+      clarinet: { hp: 92, lp: 5700, lpVel: 1750, peak: 720, q: 0.85, pg: 1.6, atk: 0.028, rel: 0.14, velPow: 0.96 },
+      panflute: { hp: 180, lp: 6900, lpVel: 1700, peak: 900, q: 0.75, pg: 1.0, atk: 0.055, rel: 0.18, velPow: 0.94 },
+      pipa:     { hp: 90, lp: 8700, lpVel: 1900, peak: 2300, q: 0.9, pg: 1.4, atk: 0.003, rel: 0.10, velPow: 1.08 },
+      guzheng:  { hp: 80, lp: 9200, lpVel: 2100, peak: 1800, q: 0.8, pg: 1.2, atk: 0.005, rel: 0.15, velPow: 1.0 },
+      bell:     { hp: 120, lp: 10500, lpVel: 1600, peak: 3100, q: 0.7, pg: 0.6, atk: 0.003, rel: 0.22, velPow: 0.92 }
+    };
+    var SUSTAIN_COLOR = { flute: 0.006, clarinet: 0.006, violin: 0.008, panflute: 0.005, piccolo: 0.004, recorder: 0.005, sax: 0.007, trumpet: 0.006 };
     function playSample(inst, c, f, t, vel, out, short, holdDur, glideToF, glideDur, vibDepth, vibRate, breath) {
       var cache = sampleCache[inst];
       if (!cache || !cache.length) return false;
@@ -1978,9 +2005,9 @@
       }
       var g = c.createGain();
       if (!isFinite(vel)) vel = 0.8;
-      var v = Math.max(0.2, Math.min(1, vel));
-      var boost = { bass: 3.4, guzheng: 2.6, pipa: 2.6, harp: 1.9, bell: 2.0, guitar: 1.7, piano: 1.5, ep: 1.6, violin: 1.5, flute: 1.3, clarinet: 1.4, panflute: 1.3 }[inst] || 1.6;
-      var trim = 1.7 * boost * (sm.comp || 1);
+      var v = Math.max(0.08, Math.min(1, vel));
+      var vp = SAMPLE_VOICE[inst] || { hp: 40, lp: 7800, lpVel: 2200, atk: 0.008, rel: 0.12, velPow: 1.0 };
+      var trim = 1.7 * (SAMPLE_TRIM[inst] || 1.6) * (sm.comp || 1);
       var nat = sm.buf.duration / rate;
       var want = holdDur || 0;
       var dur = short ? Math.min(0.5, nat * 0.6) : Math.min(2.6, nat);
@@ -1992,7 +2019,10 @@
         src.loopEnd = Math.max(src.loopStart + 0.08, bDur * 0.80);
         dur = Math.min(3.4, want + 0.22);
       }
-      /* 管乐气声：起音处一小段带通噪声，像吐音的气流 */
+      /* Looped instruments receive their own slow attack and release; plucks keep the sample transient. */
+      if (src.loop && (inst === 'violin' || inst === 'sax' || inst === 'trumpet')) dur = Math.min(3.4, want + 0.3);
+      else if (src.loop && (inst === 'flute' || inst === 'clarinet' || inst === 'panflute' || inst === 'piccolo' || inst === 'recorder')) dur = Math.min(3.4, want + 0.18);
+      /* 管乐气声：起音处一小段带通噪声，按气息型音色轻量混入 */
       if (breath) {
         try {
           var nb = c.createBufferSource();
@@ -2009,14 +2039,20 @@
           nb.start(t); nb.stop(t + 0.2);
         } catch (e) {}
       }
+      var vCurve = Math.pow(v, vp.velPow || 1);
+      var peakLevel = trim * vCurve;
+      var attack = src.loop ? Math.max(0.018, vp.atk || 0.03) : Math.max(0.004, vp.atk || 0.008);
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(trim * 0.8 * v, t + (src.loop ? 0.02 : 0.005));
-      g.gain.setValueAtTime(trim * 0.8 * v, t + 0.016);
+      g.gain.linearRampToValueAtTime(peakLevel, t + attack);
       if (src.loop) {
-        g.gain.setValueAtTime(trim * 0.72 * v, t + Math.max(0.05, dur - 0.2));
+        var holdAt = t + Math.max(attack + 0.01, dur - Math.max(0.1, vp.rel || 0.12));
+        g.gain.setValueAtTime(peakLevel * 0.94, holdAt);
+        g.gain.setTargetAtTime(0.0002, holdAt, Math.max(0.035, vp.rel || 0.12));
+      } else {
+        var naturalEnd = Math.max(t + attack + 0.04, t + dur - Math.max(0.035, vp.rel || 0.1));
+        g.gain.setTargetAtTime(0.0002, naturalEnd, Math.max(0.035, vp.rel || 0.1));
       }
-      g.gain.exponentialRampToValueAtTime(0.0002, t + dur);
-      src.connect(g); g.connect(out);
+      src.connect(g);
       src.start(t); src.stop(t + dur + 0.03);
       var list = sampleVoices[inst] || (sampleVoices[inst] = []);
       list.push({ src: src, end: t + dur });
@@ -2030,6 +2066,30 @@
       }, (t - c.currentTime + dur + 4.2) * 1000);
       return true;
     }
+
+    var SYNTH_VOICE = {
+      piano: { hp: 28, lp: 9800, body: 220, bodyQ: 0.8, bodyDb: 1.8, atk: 0.006, rel: 0.22, tail: 1.9, velPow: 1.05, wet: 0.38 },
+      ep: { hp: 45, lp: 6800, body: 1450, bodyQ: 0.8, bodyDb: 2.2, atk: 0.005, rel: 0.2, tail: 1.7, velPow: 1.0, wet: 0.38 },
+      pipa: { hp: 110, lp: 9000, body: 820, bodyQ: 0.9, bodyDb: 1.2, atk: 0.003, rel: 0.1, tail: 0.85, velPow: 1.08, wet: 0.32 },
+      guzheng: { hp: 75, lp: 9300, body: 610, bodyQ: 0.85, bodyDb: 1.5, atk: 0.005, rel: 0.14, tail: 1.25, velPow: 1.02, wet: 0.35 },
+      guitar: { hp: 65, lp: 8000, body: 210, bodyQ: 0.9, bodyDb: 1.6, atk: 0.004, rel: 0.12, tail: 1.15, velPow: 1.02, wet: 0.32 },
+      bass: { hp: 28, lp: 1900, body: 115, bodyQ: 0.8, bodyDb: 2.0, atk: 0.014, rel: 0.12, tail: 0.8, velPow: 0.96, wet: 0.22 },
+      musicbox: { hp: 160, lp: 10500, body: 3300, bodyQ: 0.7, bodyDb: 1.4, atk: 0.002, rel: 0.26, tail: 1.8, velPow: 0.92, wet: 0.42 },
+      flute: { hp: 180, lp: 8200, body: 1050, bodyQ: 0.65, bodyDb: 1.0, atk: 0.05, rel: 0.18, tail: 0.5, velPow: 0.94, wet: 0.34 },
+      clarinet: { hp: 95, lp: 6200, body: 700, bodyQ: 0.8, bodyDb: 2.0, atk: 0.035, rel: 0.16, tail: 0.5, velPow: 0.96, wet: 0.34 },
+      panflute: { hp: 190, lp: 7200, body: 950, bodyQ: 0.7, bodyDb: 1.0, atk: 0.055, rel: 0.18, tail: 0.5, velPow: 0.94, wet: 0.34 },
+      recorder: { hp: 130, lp: 6800, body: 1250, bodyQ: 0.7, bodyDb: 1.1, atk: 0.028, rel: 0.14, tail: 0.5, velPow: 0.94, wet: 0.34 },
+      piccolo: { hp: 260, lp: 9800, body: 2200, bodyQ: 0.65, bodyDb: 0.8, atk: 0.025, rel: 0.12, tail: 0.45, velPow: 0.92, wet: 0.30 },
+      sax: { hp: 85, lp: 7200, body: 1150, bodyQ: 0.8, bodyDb: 1.8, atk: 0.025, rel: 0.16, tail: 0.55, velPow: 0.95, wet: 0.34 },
+      trumpet: { hp: 95, lp: 7900, body: 1450, bodyQ: 0.9, bodyDb: 1.6, atk: 0.022, rel: 0.14, tail: 0.5, velPow: 0.96, wet: 0.30 },
+      violin: { hp: 120, lp: 7600, body: 2500, bodyQ: 0.85, bodyDb: 1.5, atk: 0.065, rel: 0.24, tail: 0.6, velPow: 0.95, wet: 0.38 },
+      harp: { hp: 55, lp: 9800, body: 2200, bodyQ: 0.8, bodyDb: 1.4, atk: 0.012, rel: 0.18, tail: 1.7, velPow: 1.0, wet: 0.40 },
+      marimba: { hp: 95, lp: 8700, body: 650, bodyQ: 0.9, bodyDb: 1.6, atk: 0.003, rel: 0.1, tail: 0.85, velPow: 0.96, wet: 0.32 },
+      bell: { hp: 180, lp: 11500, body: 3200, bodyQ: 0.8, bodyDb: 1.0, atk: 0.002, rel: 0.3, tail: 2.5, velPow: 0.9, wet: 0.40 },
+      bianzhong: { hp: 110, lp: 10500, body: 1800, bodyQ: 0.8, bodyDb: 1.4, atk: 0.003, rel: 0.28, tail: 2.3, velPow: 0.92, wet: 0.44 },
+      handpan: { hp: 65, lp: 6800, body: 420, bodyQ: 0.95, bodyDb: 2.0, atk: 0.008, rel: 0.22, tail: 1.6, velPow: 0.94, wet: 0.42 },
+      synth: { hp: 35, lp: 7900, body: 900, bodyQ: 0.7, bodyDb: 1.0, atk: 0.025, rel: 0.22, tail: 0.65, velPow: 1.0, wet: 0.32 }
+    };
 
     function note(midi, opts) {
       opts = opts || {};
@@ -2050,14 +2110,15 @@
         f = f * (1 + (Math.random() - 0.5) * 0.003);
       }
       var R = Math.random();             /* 本音符随机量，用于音色微差 */
-      if (inst === 'strings') inst = 'ep';
+      if (inst === 'strings') inst = 'violin';
       if (inst === 'organ') inst = 'handpan';
-      if (inst === 'pluck' || inst === 'guitar') inst = 'clarinet';
+      /* Keep named guitar on its sample bank; generic pluck aliases to guzheng. */
+      if (inst === 'pluck') inst = 'guzheng';
       var INST_OCT = { flute: 12, piccolo: 12 };
       if (INST_OCT[inst]) f = f * Math.pow(2, INST_OCT[inst] / 12);
-      var WET_BY_INST = { flute: 0.55, clarinet: 0.5, ep: 0.45, handpan: 0.5, bell: 0.45, marimba: 0.42, guzheng: 0.5, pipa: 0.45, bianzhong: 0.55, violin: 0.5, harp: 0.45, piccolo: 0.5, sax: 0.5, trumpet: 0.45, guitar: 0.4, bass: 0.28, recorder: 0.55, panflute: 0.6 };
-      var wet = (opts.wet != null) ? opts.wet : ((inst in WET_BY_INST) ? WET_BY_INST[inst] : 0.34);
-      var out = outBus(wet, opts.bus);
+      var profile = SYNTH_VOICE[inst] || SYNTH_VOICE.piano;
+      var wet = (opts.wet != null) ? opts.wet : profile.wet;
+      var out = outBus(wet, opts.bus, profile, f);
       var INST_TRIM = { musicbox: 0.95, piano: 0.9, ep: 1.2, flute: 0.8, bell: 0.8, handpan: 0.8, synth: 1.2, marimba: 0.6, clarinet: 1.2, guzheng: 0.45, pipa: 1.3, bianzhong: 0.9, violin: 0.91, harp: 0.85, piccolo: 0.92, sax: 0.8, trumpet: 0.85, guitar: 0.82, bass: 0.95, recorder: 0.9, panflute: 0.86 };
       out.gain.value = INST_TRIM[inst] || 1;
       var SAMPLE_ALIAS = { bianzhong: 'bell', piccolo: 'flute', recorder: 'flute', lyre: 'harp', flowzither: 'guzheng' };
@@ -2071,6 +2132,7 @@
       if (SAMPLE_BANK[sKey]) {
         loadSample(sKey, c);
         if (playSample(sKey, c, f, t, vel, out, opts.short, holdDur, opts.glideTo ? midiToFreq(opts.glideTo) : 0, opts.glideDur, opts.vibDepth, opts.vibRate, opts.breath)) {
+          /* Sample already carries the instrument timbre; use only a very quiet sustain color on looped winds/bow. */
           if (holdDur > 0.45 && SUSTAIN_SAMPLE[sKey]) sustainVoice(c, inst, f, t, vel, out, holdDur, R);
           return;
         }
@@ -2081,6 +2143,19 @@
       if (PLUCK_VOICE[inst]) {
         pluckVoice(c, inst, f, t, vel, out, R);
         return;
+      }
+      var env = profile;
+      function shapeVoice(gainNode, peak, attack, release, sustain) {
+        var atk = Math.max(0.002, attack == null ? env.atk : attack);
+        var rel = Math.max(0.04, release == null ? env.rel : release);
+        var level = peak * Math.pow(Math.max(0.05, Math.min(1.25, vel)), env.velPow || 1);
+        gainNode.gain.setValueAtTime(0.0001, t);
+        gainNode.gain.linearRampToValueAtTime(level, t + atk);
+        if (sustain) {
+          var hold = Math.max(t + atk + 0.01, t + Math.min(holdDur || 1.2, 1.2));
+          gainNode.gain.setValueAtTime(level * 0.9, hold);
+          gainNode.gain.setTargetAtTime(0.0002, hold, rel);
+        } else gainNode.gain.setTargetAtTime(0.0002, t + atk + 0.08, rel);
       }
 
       if (inst === 'musicbox') {
