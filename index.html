@@ -738,7 +738,7 @@
       <button data-wb="help">? 说明</button>
       <button id="wbMode">切换到完整界面</button>
     </div>
-    <div id="wbBuild" style="margin-top:8px;text-align:center;font-size:10px;color:var(--muted)">版本 20261202-2125</div>
+    <div id="wbBuild" style="margin-top:8px;text-align:center;font-size:10px;color:var(--muted)">版本 20261202-2145</div>
   </div>
 </div>
 <div id="twPanel" hidden>
@@ -1724,7 +1724,7 @@
     }
 
     var voiceCount = 0;
-    function outBus(wet, dest, tone, f) {
+    function outBus(wet, dest, tone, f, inst) {
       var input = ctx.createGain();
       input.gain.value = voiceCount > 60 ? 0.82 : 1;
       voiceCount++;
@@ -1750,7 +1750,8 @@
       }
       (pan || lp).connect(dest || master);
       var s = null, tails = [];
-      if (wet > 0 && !dest) {
+      var REFLECT_INST = /^(violin|flute|clarinet|panflute|piccolo|recorder|sax|trumpet)$/;
+      if (wet >= 0.24 && !dest && REFLECT_INST.test(inst || '')) {
         s = ctx.createGain(); s.gain.value = Math.min(0.65, wet);
         lp.connect(s); s.connect(verbSend);
         var taps = [[0.061, 0.14], [0.113, 0.09], [0.189, 0.055]];
@@ -1793,7 +1794,7 @@
 
     /* 拨弦乐器：噪声起音 + 分音衰减 + 琴体共鸣（比单一振荡器更接近真实琴弦） */
     var PLUCK_VOICE = {
-      pipa:    { hp: 210, body: 780, bodyGain: 7, gain: 0.27, parts: [[1, 0.5, 0.95, 'triangle'], [2.004, 0.22, 0.30, 'sine'], [3.01, 0.13, 0.18, 'sine'], [4.03, 0.08, 0.11, 'sine'], [5.02, 0.04, 0.07, 'sine']], pick: 4600 },
+      pipa:    { hp: 200, body: 620, bodyGain: 6, body2: 1500, body2Gain: 5, gain: 0.25, parts: [[1, 0.46, 1.5, 'triangle'], [2.004, 0.24, 0.55, 'sine'], [3.01, 0.15, 0.33, 'sine'], [4.03, 0.09, 0.20, 'sine'], [5.02, 0.05, 0.13, 'sine'], [6.02, 0.028, 0.09, 'sine'], [8.0, 0.012, 0.055, 'sine']], pick: 5200 },
       guzheng: { hp: 130, body: 560, bodyGain: 6, gain: 0.30, parts: [[1, 0.5, 1.5, 'triangle'], [2.006, 0.18, 0.42, 'sine'], [3.01, 0.09, 0.26, 'sine'], [4.02, 0.05, 0.18, 'sine']], pick: 3300 },
       guitar:  { hp: 85,  body: 235, bodyGain: 6, gain: 0.31, parts: [[1, 0.55, 1.6, 'triangle'], [2.004, 0.12, 0.45, 'sine'], [3.02, 0.05, 0.24, 'sine']], pick: 1800 },
       bass:    { hp: 55,  body: 135, bodyGain: 5, gain: 0.38, parts: [[1, 0.62, 1.7, 'sine'], [2.002, 0.10, 0.5, 'triangle'], [3.01, 0.04, 0.28, 'sine']], pick: 900 },
@@ -1801,10 +1802,16 @@
     };
     function pluckVoice(c, inst, f, t, vel, out, R) {
       var pr = PLUCK_VOICE[inst];
-      var body = c.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = pr.body; body.Q.value = 1.15; body.gain.value = pr.bodyGain;
       var hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = pr.hp;
+      var body = c.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = pr.body; body.Q.value = 1.15; body.gain.value = pr.bodyGain;
+      var bodyTail = body;
+      if (pr.body2 && pr.body2Gain) {
+        bodyTail = c.createBiquadFilter(); bodyTail.type = 'peaking';
+        bodyTail.frequency.value = pr.body2; bodyTail.Q.value = 1.3; bodyTail.gain.value = pr.body2Gain;
+        body.connect(bodyTail);
+      }
       var g = c.createGain(); g.gain.value = pr.gain * (0.5 + 0.5 * vel);
-      body.connect(hp); hp.connect(g); g.connect(out);
+      hp.connect(body); bodyTail.connect(g); g.connect(out);
       for (var i = 0; i < pr.parts.length; i++) {
         var pt = pr.parts[i];
         var o = c.createOscillator();
@@ -1822,8 +1829,8 @@
       var pn = c.createBufferSource(); pn.buffer = noiseBuf;
       var pbp = c.createBiquadFilter(); pbp.type = 'bandpass'; pbp.frequency.value = pr.pick * (0.85 + 0.3 * R); pbp.Q.value = 1.1;
       var pg = c.createGain();
-      pg.gain.setValueAtTime(0.026 * vel, t);
-      pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.022);
+      pg.gain.setValueAtTime(0.030 * vel, t);
+      pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.018);
       pn.connect(pbp); pbp.connect(pg); pg.connect(body);
       pn.start(t); pn.stop(t + 0.04);
     }
@@ -2118,8 +2125,9 @@
       var INST_OCT = { flute: 12, piccolo: 12 };
       if (INST_OCT[inst]) f = f * Math.pow(2, INST_OCT[inst] / 12);
       var profile = SYNTH_VOICE[inst] || SYNTH_VOICE.piano;
-      var wet = (opts.wet != null) ? opts.wet : profile.wet;
-      var out = outBus(wet, opts.bus, profile, f);
+      var WET_BY_INST = { piano: 0.16, ep: 0.18, guitar: 0.14, bass: 0.06, harp: 0.22, guzheng: 0.14, pipa: 0.13, violin: 0.26, flute: 0.22, clarinet: 0.20, panflute: 0.22, piccolo: 0.18, recorder: 0.18, sax: 0.20, trumpet: 0.18, marimba: 0.16, bell: 0.16, bianzhong: 0.18, handpan: 0.22, musicbox: 0.18, synth: 0.22 };
+      var wet = (opts.wet != null) ? opts.wet : (WET_BY_INST[inst] != null ? WET_BY_INST[inst] : 0.15);
+      var out = outBus(wet, opts.bus, profile, f, inst);
       var INST_TRIM = { musicbox: 0.95, piano: 0.9, ep: 1.2, flute: 0.8, bell: 0.8, handpan: 0.8, synth: 1.2, marimba: 0.6, clarinet: 1.2, guzheng: 0.45, pipa: 1.3, bianzhong: 0.9, violin: 0.91, harp: 0.85, piccolo: 0.92, sax: 0.8, trumpet: 0.85, guitar: 0.82, bass: 0.95, recorder: 0.9, panflute: 0.86 };
       out.gain.value = INST_TRIM[inst] || 1;
       var SAMPLE_ALIAS = { bianzhong: 'bell', piccolo: 'flute', recorder: 'flute', lyre: 'harp', flowzither: 'guzheng' };
@@ -2130,7 +2138,8 @@
         pluckVoice(c, inst, f, t, vel, out, R);
         return;
       }
-      if (SAMPLE_BANK[sKey]) {
+      var NO_SAMPLE = { bell: 1, bianzhong: 1 };
+      if (SAMPLE_BANK[sKey] && !NO_SAMPLE[inst]) {
         loadSample(sKey, c);
         if (playSample(sKey, c, f, t, vel, out, opts.short, holdDur, opts.glideTo ? midiToFreq(opts.glideTo) : 0, opts.glideDur, opts.vibDepth, opts.vibRate, opts.breath)) {
           /* Sample already carries the instrument timbre; use only a very quiet sustain color on looped winds/bow. */
@@ -2247,17 +2256,29 @@
         o.connect(g); g.connect(out);
         o.start(t); o2.start(t); o.stop(t + 1.8); o2.stop(t + 1.8);
       } else if (inst === 'bell') {
-        var parts = [[1, 0.16 * vel, 2.4], [2.76, 0.08 * vel, 1.6], [5.4, 0.045 * vel, 0.9]];
-        for (var bi = 0; bi < parts.length; bi++) {
-          var po = c.createOscillator(); po.type = 'sine';
-          po.frequency.setValueAtTime(f * parts[bi][0], t);
-          var pg = c.createGain();
-          pg.gain.setValueAtTime(0.0001, t);
-          pg.gain.linearRampToValueAtTime(parts[bi][1], t + 0.003);
-          pg.gain.exponentialRampToValueAtTime(0.0002, t + parts[bi][2]);
-          po.connect(pg); pg.connect(out);
-          po.start(t); po.stop(t + parts[bi][2] + 0.1);
+        /* 钟琴 Glockenspiel：金属棒的非谐泛音，起音清脆、高频衰减更快 */
+        var gparts = [[1, 0.17, 2.0], [2.76, 0.10, 1.2], [5.40, 0.055, 0.68], [8.93, 0.025, 0.4], [13.34, 0.010, 0.22]];
+        var gbright = 0.55 + 0.55 * vel;
+        for (var gi = 0; gi < gparts.length; gi++) {
+          var gFreq = f * gparts[gi][0];
+          if (gFreq > c.sampleRate * 0.42) continue;   /* 防止高音区泛音混叠 */
+          var go = c.createOscillator(); go.type = 'sine';
+          go.frequency.setValueAtTime(gFreq * (1 + (Math.random() - 0.5) * 0.0009), t);
+          var gg = c.createGain();
+          gg.gain.setValueAtTime(0.0001, t);
+          gg.gain.linearRampToValueAtTime(gparts[gi][1] * vel * (gi === 0 ? 1 : gbright), t + 0.002);
+          gg.gain.exponentialRampToValueAtTime(0.0002, t + gparts[gi][2] * (0.9 + 0.2 * Math.random()));
+          go.connect(gg); gg.connect(out);
+          go.start(t); go.stop(t + gparts[gi][2] + 0.1);
         }
+        var gN = c.createBufferSource(); gN.buffer = noiseBuf;
+        var gBp = c.createBiquadFilter(); gBp.type = 'bandpass';
+        gBp.frequency.value = Math.min(9500, Math.max(3200, f * 6)); gBp.Q.value = 1.5;
+        var gNg = c.createGain();
+        gNg.gain.setValueAtTime(0.016 * vel, t);
+        gNg.gain.exponentialRampToValueAtTime(0.0002, t + 0.022);
+        gN.connect(gBp); gBp.connect(gNg); gNg.connect(out);
+        gN.start(t); gN.stop(t + 0.06);
       } else if (inst === 'handpan') {
         var hparts = [[1, 0.2 * vel, 3.0], [2, 0.07 * vel, 2.0], [3, 0.03 * vel, 1.3], [4.1, 0.015 * vel, 0.8], [5.4, 0.008 * vel, 0.5], [7.1, 0.004 * vel, 0.3]];
         for (var hpi = 0; hpi < hparts.length; hpi++) {
@@ -2273,8 +2294,10 @@
       } else if (inst === 'marimba') {
         var mparts = [[1, 0.24 * vel, 1.05], [3, 0.085 * vel, 0.55], [6, 0.035 * vel, 0.28], [10, 0.016 * vel, 0.16], [15, 0.008 * vel, 0.1]];
         for (var mi = 0; mi < mparts.length; mi++) {
+          var mFreq = f * mparts[mi][0];
+          if (mFreq > c.sampleRate * 0.42) continue;
           var mo = c.createOscillator(); mo.type = 'sine';
-          mo.frequency.setValueAtTime(f * mparts[mi][0], t);
+          mo.frequency.setValueAtTime(mFreq, t);
           var mg2 = c.createGain();
           mg2.gain.setValueAtTime(0.0001, t);
           mg2.gain.linearRampToValueAtTime(mparts[mi][1] * (0.8 + Math.random() * 0.4), t + 0.004);
@@ -2415,17 +2438,27 @@
           ppo.connect(ppg); ppg.connect(out); ppo.start(t); ppo.stop(t + pPart[ppi][2] + 0.05);
         }
       } else if (inst === 'bianzhong') {
-        var bzParts = [[1, 0.13 * vel, 3.0], [2.4, 0.06 * vel, 2.0], [3.7, 0.03 * vel, 1.2], [5.2, 0.015 * vel, 0.8]];
+        /* 编钟：青铜钟两个基音、非谐泛音、长余韵与缓慢拍频 */
+        var bzBase = f * 0.5;
+        var bzParts = [[1, 0.16, 3.1], [2.03, 0.082, 2.3], [2.42, 0.055, 1.8], [3.02, 0.032, 1.25], [4.18, 0.017, 0.85], [5.43, 0.009, 0.55]];
         for (var bzi = 0; bzi < bzParts.length; bzi++) {
           var bzo = c.createOscillator(); bzo.type = 'sine';
-          bzo.frequency.setValueAtTime(f * bzParts[bzi][0], t);
+          bzo.frequency.setValueAtTime(bzBase * bzParts[bzi][0] * (1 + (Math.random() - 0.5) * 0.003), t);
           var bzg = c.createGain();
           bzg.gain.setValueAtTime(0.0001, t);
-          bzg.gain.linearRampToValueAtTime(bzParts[bzi][1], t + 0.004);
-          bzg.gain.exponentialRampToValueAtTime(0.0002, t + bzParts[bzi][2]);
+          bzg.gain.linearRampToValueAtTime(bzParts[bzi][1] * vel, t + 0.004);
+          bzg.gain.exponentialRampToValueAtTime(0.0002, t + bzParts[bzi][2] * (0.92 + 0.16 * Math.random()));
           bzo.connect(bzg); bzg.connect(out);
           bzo.start(t); bzo.stop(t + bzParts[bzi][2] + 0.1);
         }
+        var bzBeat = c.createOscillator(); bzBeat.type = 'sine';
+        bzBeat.frequency.setValueAtTime(bzBase * 1.006, t);
+        var bzBeatG = c.createGain();
+        bzBeatG.gain.setValueAtTime(0.0001, t);
+        bzBeatG.gain.linearRampToValueAtTime(0.030 * vel, t + 0.01);
+        bzBeatG.gain.exponentialRampToValueAtTime(0.0002, t + 2.6);
+        bzBeat.connect(bzBeatG); bzBeatG.connect(out);
+        bzBeat.start(t); bzBeat.stop(t + 2.7);
       } else if (inst === 'harp') {
         var hpBody = c.createBiquadFilter(); hpBody.type = 'peaking';
         hpBody.frequency.value = Math.min(1600, f * 2.4); hpBody.Q.value = 1.1; hpBody.gain.value = 5;
