@@ -11105,6 +11105,14 @@
       if (!bar) return;
       bar.hidden = !list.length;
       if (titleEl) titleEl.textContent = (idx >= 0 && list[idx]) ? ((idx + 1) + '/' + list.length + ' · ' + list[idx].name.replace(/\.[^.]+$/, '')) : '未播放';
+      try {
+        if (!bar.dataset.laid && !localStorage.getItem('cz_musicbar_pos')) {
+          var bb = document.getElementById('bottom-bar');
+          var bh = bb ? bb.getBoundingClientRect().height : 150;
+          bar.style.bottom = Math.round(bh + 14) + 'px';
+          bar.dataset.laid = '1';
+        }
+      } catch (e) {}
       if (btnPlay) btnPlay.textContent = paused ? '▶' : '⏸';
       if (btnMode) btnMode.textContent = modeIcon();
       if (btnMode) btnMode.classList.toggle('on', mode !== 'seq');
@@ -11215,6 +11223,17 @@
     var ai = 0;
     var curA = parseFloat(bar.style.opacity || '1') || 1;
     for (var k = 0; k < ALPHAS.length; k++) if (Math.abs(ALPHAS[k] - curA) < 0.01) ai = k;
+    var titleEl2 = document.querySelector('.mb-title');
+    if (titleEl2) titleEl2.addEventListener('dblclick', function () {
+      try { localStorage.removeItem('cz_musicbar_pos'); } catch (e) {}
+      bar.style.top = ''; bar.style.left = '';
+      bar.style.right = '10px'; bar.style.bottom = '';
+      delete bar.dataset.laid;
+      var bb2 = document.getElementById('bottom-bar');
+      var bh2 = bb2 ? bb2.getBoundingClientRect().height : 150;
+      bar.style.bottom = Math.round(bh2 + 14) + 'px';
+      toast('播放条已回到默认位置（双击标题可复位）', 1600);
+    });
     var btnA = document.getElementById('mbAlpha');
     if (btnA) btnA.addEventListener('click', function () {
       ai = (ai + 1) % ALPHAS.length;
