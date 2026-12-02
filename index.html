@@ -738,7 +738,7 @@
       <button data-wb="help">? 说明</button>
       <button id="wbMode">切换到完整界面</button>
     </div>
-    <div id="wbBuild" style="margin-top:8px;text-align:center;font-size:10px;color:var(--muted)">版本 20261202-2105</div>
+    <div id="wbBuild" style="margin-top:8px;text-align:center;font-size:10px;color:var(--muted)">版本 20261202-2125</div>
   </div>
 </div>
 <div id="twPanel" hidden>
@@ -1695,7 +1695,7 @@
         var curve = new Float32Array(2048);
         for (var ci = 0; ci < 2048; ci++) {
           var xv = (ci / 2047) * 2 - 1;
-          curve[ci] = Math.tanh(xv * 1.25) / Math.tanh(1.25);
+          curve[ci] = Math.max(-1, Math.min(1, Math.tanh(xv * 1.25) / Math.tanh(1.25)));
         }
         shaper.curve = curve;
         try { shaper.oversample = '4x'; } catch (e3) {}
@@ -1793,7 +1793,7 @@
 
     /* 拨弦乐器：噪声起音 + 分音衰减 + 琴体共鸣（比单一振荡器更接近真实琴弦） */
     var PLUCK_VOICE = {
-      pipa:    { hp: 210, body: 780, bodyGain: 7, gain: 0.34, parts: [[1, 0.5, 0.95, 'triangle'], [2.004, 0.22, 0.30, 'sine'], [3.01, 0.13, 0.18, 'sine'], [4.03, 0.08, 0.11, 'sine'], [5.02, 0.04, 0.07, 'sine']], pick: 4600 },
+      pipa:    { hp: 210, body: 780, bodyGain: 7, gain: 0.27, parts: [[1, 0.5, 0.95, 'triangle'], [2.004, 0.22, 0.30, 'sine'], [3.01, 0.13, 0.18, 'sine'], [4.03, 0.08, 0.11, 'sine'], [5.02, 0.04, 0.07, 'sine']], pick: 4600 },
       guzheng: { hp: 130, body: 560, bodyGain: 6, gain: 0.30, parts: [[1, 0.5, 1.5, 'triangle'], [2.006, 0.18, 0.42, 'sine'], [3.01, 0.09, 0.26, 'sine'], [4.02, 0.05, 0.18, 'sine']], pick: 3300 },
       guitar:  { hp: 85,  body: 235, bodyGain: 6, gain: 0.31, parts: [[1, 0.55, 1.6, 'triangle'], [2.004, 0.12, 0.45, 'sine'], [3.02, 0.05, 0.24, 'sine']], pick: 1800 },
       bass:    { hp: 55,  body: 135, bodyGain: 5, gain: 0.38, parts: [[1, 0.62, 1.7, 'sine'], [2.002, 0.10, 0.5, 'triangle'], [3.01, 0.04, 0.28, 'sine']], pick: 900 },
@@ -1957,7 +1957,7 @@
     var SUSTAIN_SAMPLE = { flute: 1, clarinet: 1, violin: 1, panflute: 1, piccolo: 1, recorder: 1, sax: 1, trumpet: 1 };
     /* Normalized sample trims keep a consistent mix without erasing each source's character. */
     /* Relative trim per sampled instrument: keeps the old loudness while taming boomy bass. */
-    var SAMPLE_TRIM = { piano: 1.5, ep: 1.6, guitar: 1.7, bass: 2.4, harp: 1.9, violin: 1.55, flute: 1.45, clarinet: 2.1, panflute: 1.45, pipa: 1.6, guzheng: 1.6, bell: 1.9 };
+    var SAMPLE_TRIM = { piano: 1.05, ep: 0.95, guitar: 1.05, bass: 1.45, harp: 1.10, violin: 0.95, flute: 0.85, clarinet: 1.40, panflute: 0.85, pipa: 1.00, guzheng: 1.00, bell: 1.10 };
     /* Sample-specific voicing: preserve the instrument's attack/body while avoiding a generic one-size EQ. */
     var SAMPLE_VOICE = {
       piano:    { hp: 32, lp: 8600, lpVel: 4200, atk: 0.007, rel: 0.10, velPow: 1.08 },
@@ -2049,10 +2049,11 @@
         g.gain.setValueAtTime(peakLevel * 0.94, holdAt);
         g.gain.setTargetAtTime(0.0002, holdAt, Math.max(0.035, vp.rel || 0.12));
       } else {
-        var naturalEnd = Math.max(t + attack + 0.04, t + dur - Math.max(0.035, vp.rel || 0.1));
-        g.gain.setTargetAtTime(0.0002, naturalEnd, Math.max(0.035, vp.rel || 0.1));
+        /* 拨弦/敲击类保持自然衰减包络，避免多音叠加时一直顶在满音量 */
+        g.gain.exponentialRampToValueAtTime(0.0002, t + Math.max(attack + 0.08, dur));
       }
       src.connect(g);
+      g.connect(out);
       src.start(t); src.stop(t + dur + 0.03);
       var list = sampleVoices[inst] || (sampleVoices[inst] = []);
       list.push({ src: src, end: t + dur });
