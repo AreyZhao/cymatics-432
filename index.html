@@ -44,6 +44,16 @@
   /* 谱面点阵模式（Mode 2）：播放时是一张会动的乐谱 */
   #matrix{position:fixed;inset:0;width:100%;height:100%;z-index:1;display:none;pointer-events:none;background:#04060a}
   body.matrix-mode #matrix{display:block}
+  #musicPickMenu{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center}
+  #musicPickMenu[hidden]{display:none}
+  .mpm-card{background:#111a20;border:1px solid rgba(120,200,220,.25);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:240px}
+  .mpm-card button{padding:11px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#dfeef5;font:inherit;font-size:14px}
+  #musicBar{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);z-index:60;background:rgba(10,18,24,.92);border:1px solid rgba(120,200,220,.3);border-radius:14px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;backdrop-filter:blur(8px)}
+  #musicBar[hidden]{display:none}
+  .mb-title{font-size:12px;color:#bfe6f2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mb-ctl{display:flex;gap:6px;justify-content:center}
+  .mb-ctl button{flex:1;max-width:64px;padding:8px 0;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:#e8f6fb;font-size:15px}
+  .mb-ctl button.on{background:rgba(120,220,240,.22);border-color:rgba(120,220,240,.55)}
   body.matrix-mode #stage,body.matrix-mode #vignette{opacity:0}
   #vignette{
     position:fixed;top:0;right:0;bottom:0;left:0;z-index:2;pointer-events:none;
@@ -801,6 +811,24 @@
   </div>
 </header>
 <input id="musicFile" type="file" accept="audio/*,.mid,.midi,audio/midi,audio/x-midi" hidden>
+<input id="musicDir" type="file" webkitdirectory directory multiple hidden>
+<div id="musicPickMenu" hidden>
+  <div class="mpm-card">
+    <button id="mpFile">🎵 选文件</button>
+    <button id="mpDir">📁 选文件夹（加入播放列表）</button>
+    <button id="mpCancel">取消</button>
+  </div>
+</div>
+<div id="musicBar" hidden>
+  <div class="mb-title" id="mbTitle">未播放</div>
+  <div class="mb-ctl">
+    <button id="mbPrev" aria-label="上一首">⏮</button>
+    <button id="mbPlay" aria-label="播放/暂停">▶</button>
+    <button id="mbNext" aria-label="下一首">⏭</button>
+    <button id="mbMode" aria-label="播放顺序">🔁</button>
+    <button id="mbClose" aria-label="关闭">✕</button>
+  </div>
+</div>
 <input id="bgImageInput" type="file" accept="image/*" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
 
 <footer id="bottom-bar" class="ui-layer">
@@ -10735,7 +10763,7 @@
     }
     if (midiPlay.idx >= evs.length && (!midiPlay.active.length || midiPlay.active[midiPlay.active.length - 1].end < now - 0.4)) {
       stopMidi();
-      toast('🎼 MIDI 播放完毕', 2200);
+      try { if (window.__czPlaylist && window.__czPlaylist.isActive()) { window.__czPlaylist.onEnded(); } else toast('🎼 MIDI 播放完毕', 2200); } catch (e) { toast('🎼 MIDI 播放完毕', 2200); }
     }
   }
 
@@ -10929,11 +10957,111 @@
     if (state.sysOn && !sysTap) stopSys();
     if (state.seqOn) toggleSeq();
     if (state.micOn) stopMic();
-    try { musicFile.click(); } catch (e) { toast('当前浏览器不支持选择本地音乐'); }
+    var pm = $('musicPickMenu');
+    if (pm) pm.hidden = false;
   });
   musicFile.addEventListener('change', function (e) {
     var f = e.target.files && e.target.files[0];
     if (f) startMusic(f);
+    e.target.value = '';
+  });
+
+  /* ============ 播放列表：支持选文件夹、上一首/下一首/暂停/循环模式 ============ */
+  var Playlist = (function () {
+    var bar = $('musicBar'), titleEl = $('mbTitle'), btnPrev = $('mbPrev'), btnPlay = $('mbPlay'),
+        btnNext = $('mbNext'), btnMode = $('mbMode'), btnClose = $('mbClose');
+    var list = [], idx = -1, mode = 'seq';   /* seq 顺序 / one 单曲 / shuffle 随机 */
+    var paused = false;
+    var SUPPORTED = /\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|weba|webm|mid|midi)$/i;
+    function isMidi(f) { return /\.(mid|midi)$/i.test(f.name || ''); }
+    function modeIcon() { return mode === 'one' ? '🔂' : (mode === 'shuffle' ? '🔀' : '🔁'); }
+    function sync() {
+      if (!bar) return;
+      bar.hidden = !list.length;
+      if (titleEl) titleEl.textContent = (idx >= 0 && list[idx]) ? ((idx + 1) + '/' + list.length + ' · ' + list[idx].name.replace(/\.[^.]+$/, '')) : '未播放';
+      if (btnPlay) btnPlay.textContent = paused ? '▶' : '⏸';
+      if (btnMode) btnMode.textContent = modeIcon();
+      if (btnMode) btnMode.classList.toggle('on', mode !== 'seq');
+    }
+    function playAt(i) {
+      if (!list.length) return;
+      idx = ((i % list.length) + list.length) % list.length;
+      paused = false;
+      var f = list[idx];
+      try { stopAllAudio(); } catch (e) {}
+      try { startMusic(f); } catch (e) { toast('这首放不了：' + f.name, 2500); }
+      sync();
+    }
+    function next() {
+      if (!list.length) return;
+      if (mode === 'one') { playAt(idx); return; }
+      if (mode === 'shuffle') { playAt(Math.floor(Math.random() * list.length)); return; }
+      playAt(idx + 1);
+    }
+    function prev() {
+      if (!list.length) return;
+      if (mode === 'shuffle') { playAt(Math.floor(Math.random() * list.length)); return; }
+      playAt(idx - 1);
+    }
+    function togglePause() {
+      paused = !paused;
+      try {
+        if (typeof midiPlay !== 'undefined' && midiPlay.on) {
+          if (paused) { clearInterval(midiPlay.timer); midiPlay.timer = 0; if (midiPlay.bus) midiPlay.bus.gain.value = 0; }
+          else { midiPlay.bus.gain.value = 1; midiPlay.timer = setInterval(midiPump, 180); }
+        } else if (musicEl) {
+          if (paused) musicEl.pause(); else musicEl.play().catch(function () {});
+        }
+      } catch (e) {}
+      sync();
+    }
+    function setFiles(files) {
+      var arr = [];
+      for (var i = 0; i < files.length; i++) if (SUPPORTED.test(files[i].name)) arr.push(files[i]);
+      if (!arr.length) { toast('这个文件夹里没有可播放的音频/MIDI', 3000); return; }
+      arr.sort(function (a, b) { return a.name.localeCompare(b.name, 'zh'); });
+      list = arr; idx = -1;
+      toast('📁 已加入 ' + list.length + ' 首到播放列表', 2500);
+      playAt(0);
+    }
+    if (btnPrev) btnPrev.addEventListener('click', prev);
+    if (btnNext) btnNext.addEventListener('click', next);
+    if (btnPlay) btnPlay.addEventListener('click', togglePause);
+    if (btnMode) btnMode.addEventListener('click', function () {
+      mode = mode === 'seq' ? 'one' : (mode === 'one' ? 'shuffle' : 'seq');
+      toast(mode === 'seq' ? '顺序播放' : (mode === 'one' ? '单曲循环' : '随机播放'), 1400);
+      sync();
+    });
+    if (btnClose) btnClose.addEventListener('click', function () {
+      try { stopAllAudio(); } catch (e) {}
+      list = []; idx = -1; paused = false; sync();
+      toast('已关闭播放列表', 1200);
+    });
+    return {
+      setFiles: setFiles,
+      next: next, prev: prev, togglePause: togglePause,
+      isActive: function () { return list.length > 0; },
+      onEnded: function () { if (list.length) next(); }
+    };
+  })();
+  try { window.__czPlaylist = Playlist; } catch (e) {}
+
+  /* 播放结束联动：音频走 ended，MIDI 在 midiPump 结束时回调 */
+  try {
+    if (typeof musicEl !== 'undefined' && musicEl) {
+      musicEl.addEventListener('ended', function () { Playlist.onEnded(); });
+    }
+  } catch (e) {}
+  var musicDir = $('musicDir'), musicPickMenu = $('musicPickMenu');
+  if ($('mpFile')) $('mpFile').addEventListener('click', function () {
+    musicPickMenu.hidden = true; try { musicFile.click(); } catch (e) {}
+  });
+  if ($('mpDir')) $('mpDir').addEventListener('click', function () {
+    musicPickMenu.hidden = true; try { musicDir.click(); } catch (e) {}
+  });
+  if ($('mpCancel')) $('mpCancel').addEventListener('click', function () { musicPickMenu.hidden = true; });
+  if (musicDir) musicDir.addEventListener('change', function (e) {
+    if (e.target.files && e.target.files.length) Playlist.setFiles(e.target.files);
     e.target.value = '';
   });
 
